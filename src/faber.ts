@@ -4,15 +4,19 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createInterface } from 'node:readline';
+import { Writable } from 'node:stream';
 import { RestApi } from './api';
 import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { DEFAULT_URL, loadConfig, removeConfig, saveConfig } from './config';
+import { describe, doctor, setup } from './doctor';
 import { registerTools } from './tools';
 
 const USAGE = `usage:
   faber login [url]                 save a personal token (paste it, or pipe it in)
   faber logout | whoami
+  faber setup [agent...]            connect your coding agents (opencode, claude, codex, cursor)
+  faber doctor [--json]             what is set up and what is missing
   faber projects
   faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>]
   faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
@@ -31,10 +35,14 @@ FABER_URL (default ${DEFAULT_URL}) and FABER_TOKEN override what login saved.`;
 const print = (value: unknown) => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 
 async function readToken(): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdin.isTTY ? process.stderr : undefined });
-  if (process.stdin.isTTY) process.stderr.write('Paste your token (create one under Account in the dashboard): ');
+  const typed = Boolean(process.stdin.isTTY);
+  if (typed) process.stderr.write('Paste your token (create one under Account in the dashboard; it is not shown): ');
+  // What is typed goes nowhere, so the token does not stay on the screen.
+  const nowhere = new Writable({ write: (_chunk, _encoding, done) => done() });
+  const rl = createInterface({ input: process.stdin, output: typed ? nowhere : undefined, terminal: typed });
   for await (const line of rl) {
     rl.close();
+    if (typed) process.stderr.write('\n');
     return line.trim();
   }
   return '';
@@ -71,6 +79,20 @@ async function main(): Promise<void> {
       const me = (await new RestApi(url, token).me()) as { email?: string } | null;
       const path = saveConfig({ url, token });
       console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})`);
+      return;
+    }
+    case 'setup': {
+      const results = setup(args);
+      if (!results.length) console.log('no coding agent found; name one: faber setup opencode|claude|codex|cursor');
+      for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
+      if (results.length) console.log('\nRestart the agent to see the Faber tools.');
+      if (results.some((r) => !r.ok)) process.exitCode = 1;
+      return;
+    }
+    case 'doctor': {
+      const report = await doctor();
+      print(args.includes('--json') ? report : describe(report));
+      if (!report.ok) process.exitCode = 1;
       return;
     }
     case 'logout':

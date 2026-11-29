@@ -3,13 +3,23 @@
 Give work to your company's Faber from your terminal or your coding agent. The client needs only the
 server's address and your own token.
 
-## Set up
+## Set up with your agent
+
+Give your coding agent (OpenCode, Claude Code, Codex or Cursor) this sentence, with your company's
+address:
+
+> Set up Faber from https://github.com/embleo/faber-client for https://faber.example.com
+
+It follows [`AGENTS.md`](AGENTS.md). The one thing you do yourself is sign in, so your token never
+passes through the agent.
+
+## Set up by hand
 
 **You need:** Node 22 or newer, git, your company's Faber address, and an account that can sign in
 to it. Linux or macOS.
 
 ```sh
-# 1. get the client
+# 1. get the client, into a folder you will keep
 git clone https://github.com/embleo/faber-client.git
 cd faber-client
 
@@ -19,29 +29,18 @@ npm install
 # 3. make `faber` a command on your computer
 npm link
 
-# 4. connect (create the token in the Faber dashboard: account button -> Configure account)
+# 4. sign in (create the token in the Faber dashboard: account button -> Configure account)
 faber login https://faber.example.com
 
-# 5. check who you are and what you can work on
-faber whoami
+# 5. connect your coding agents and install the Faber skill
+faber setup                  # or only some: faber setup claude codex
+
+# 6. check, and see what you can work on
+faber doctor
 faber projects
 ```
 
-Replace `https://faber.example.com` with your company's address.
-
-**6. Add it to your coding agent:**
-
-```sh
-# OpenCode
-opencode mcp add faber --global -- faber mcp
-opencode mcp list
-
-# Claude Code
-claude mcp add --scope user faber -- faber mcp
-claude mcp list
-```
-
-Any other agent that can run a local MCP server works with the command `faber mcp`.
+Replace `https://faber.example.com` with your company's address, and restart your agent afterwards.
 
 If step 3 fails with a permissions error, your Node is installed system-wide. Keep your own commands
 in your home folder instead, then run step 3 again:
@@ -49,6 +48,10 @@ in your home folder instead, then run step 3 again:
 ```sh
 npm config set prefix ~/.local     # and make sure ~/.local/bin is on your PATH
 ```
+
+`faber setup` adds an MCP server named `faber` (the command `faber mcp`) to each agent, and keeps one
+you already have. It links the skill into `~/.claude/skills` (Claude Code) or `~/.agents/skills`
+(OpenCode, Codex, Cursor). Any other agent that runs local MCP servers works with `faber mcp`.
 
 ## Use
 
@@ -72,6 +75,8 @@ to see, and write each task so that it makes sense on its own.
 | Command | What it does |
 |---|---|
 | `faber login [url]` / `logout` / `whoami` | Connect, disconnect, show who you are |
+| `faber setup [agent...]` | Connect your coding agents and install the skill |
+| `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
 | `faber start <project> "<task>"` | Start a job (`--pipeline`, `--base`, `--issue`) |
 | `faber verify <project> <branch> "<what it does>"` | Have a branch you pushed checked |
@@ -91,11 +96,14 @@ What you may do follows your role on each repository, and your company can switc
 ## Update, remove
 
 ```sh
-git pull && npm install                  # update, in the faber-client folder
-faber logout && npm unlink -g faber-client   # remove, then delete the folder
+git pull && npm install                      # update, in the faber-client folder
+faber logout && npm unlink -g faber-client   # remove
 ```
 
-Revoke your token in the dashboard if you no longer need it.
+To remove it from your agents too: delete the `faber` MCP server from each (`claude mcp remove faber
+--scope user`, `codex mcp remove faber`, or its settings file) and the `faber` link in
+`~/.claude/skills` and `~/.agents/skills`. Then delete the folder, and revoke your token in the
+dashboard.
 
 ## Develop
 
