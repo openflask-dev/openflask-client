@@ -2,6 +2,7 @@
   "name": "faber-client",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "The Faber client: give work to your company's Faber from a terminal or a coding agent.",
   "bin": {
     "faber": "dist/faber.js"

@@ -108,3 +108,7 @@ dashboard.
 ## Develop
 
 `npm test`. The server also offers these tools itself at `<server>/v1/mcp`: keep the two the same.
+
+## License
+
+[MIT](LICENSE)
