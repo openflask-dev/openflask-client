@@ -1,0 +1,97 @@
+// What a client can ask of a Faber server, and its implementation over the REST API.
+
+export interface DelegateInput {
+  project: string;
+  prompt: string;
+  pipeline?: string;
+  baseBranch?: string;
+  issue?: string;
+  // A branch of your own to check.
+  branch?: string;
+}
+
+export interface FactoryApi {
+  projects(): Promise<unknown>;
+  pipelines(): Promise<unknown>;
+  delegate(input: DelegateInput): Promise<unknown>;
+  list(): Promise<unknown>;
+  status(jobId: string): Promise<unknown>;
+  result(jobId: string): Promise<unknown>;
+  cancel(jobId: string): Promise<unknown>;
+  stop(jobId: string): Promise<unknown>;
+  checkout(jobId: string): Promise<unknown>;
+  followUp(jobId: string, message: string): Promise<unknown>;
+  // Whether a job's pull request can be merged, with the link where the person confirms. No client
+  // can merge by itself.
+  mergePlan(jobId: string): Promise<unknown>;
+  retry(jobId: string): Promise<unknown>;
+  // The files a job produced; with a path, that file's content.
+  artifacts(jobId: string, path?: string): Promise<unknown>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+// Where the person confirms a merge: the dashboard, which asks for their sign-in. Only offered when
+// nothing stands in the way.
+export const withConfirmLink = <T extends { jobId: string; blockers: string[] }>(plan: T, base: string): T & { confirmUrl?: string } =>
+  plan.blockers.length ? plan : { ...plan, confirmUrl: `${base.replace(/\/+$/, '')}/?merge=${encodeURIComponent(plan.jobId)}` };
+
+export class RestApi implements FactoryApi {
+  constructor(
+    private readonly url: string,
+    private readonly token?: string,
+  ) {}
+
+  private async call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.url.replace(/\/+$/, '')}/v1${path}`, {
+        method,
+        headers: {
+          accept: 'application/json',
+          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        // A redirect would send the token somewhere else.
+        redirect: 'error',
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch (e) {
+      throw new ApiError(`cannot reach the factory at ${this.url}: ${(e as Error).message}`, 0);
+    }
+    const text = await res.text();
+    const isJson = res.headers.get('content-type')?.includes('application/json');
+    if (!res.ok) {
+      const message = isJson ? (JSON.parse(text) as { error?: string }).error : text.slice(0, 200);
+      throw new ApiError(message || `request failed (${res.status})`, res.status);
+    }
+    return isJson ? JSON.parse(text) : text;
+  }
+
+  me = () => this.call('GET', '/me');
+  projects = () => this.call('GET', '/projects');
+  delegate = (input: DelegateInput) => this.call('POST', '/jobs', input);
+  pipelines = async () => {
+    const all = (await this.call('GET', '/pipelines')) as Array<{ choosable?: boolean }>;
+    return all.filter((p) => p.choosable);
+  };
+  list = () => this.call('GET', '/jobs');
+  status = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}`);
+  result = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/result`);
+  cancel = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/cancel`);
+  checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
+  stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
+  followUp = (jobId: string, message: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
+  mergePlan = async (jobId: string) => withConfirmLink((await this.call('GET', `/jobs/${encodeURIComponent(jobId)}/merge`)) as { jobId: string; blockers: string[] }, this.url);
+  retry = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/retry`);
+  artifacts = (jobId: string, path?: string) =>
+    this.call('GET', `/jobs/${encodeURIComponent(jobId)}/artifacts${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`);
+}

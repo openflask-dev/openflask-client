@@ -1,0 +1,36 @@
+// Where the client connects and with what. FABER_URL and FABER_TOKEN win over what `faber login`
+// saved.
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+export const DEFAULT_URL = 'http://127.0.0.1:4141';
+
+export interface ClientConfig {
+  url: string;
+  token?: string;
+}
+
+export const configPath = (env: NodeJS.ProcessEnv = process.env): string =>
+  env.FABER_CONFIG ?? join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'faber', 'config.json');
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): ClientConfig {
+  const path = configPath(env);
+  const saved = (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}) as Partial<ClientConfig>;
+  const url = env.FABER_URL ?? saved.url ?? DEFAULT_URL;
+  // A saved token belongs to the server it was saved for.
+  const savedToken = !env.FABER_URL || env.FABER_URL === saved.url ? saved.token : undefined;
+  return { url, token: env.FABER_TOKEN ?? savedToken };
+}
+
+export function saveConfig(config: ClientConfig, env: NodeJS.ProcessEnv = process.env): string {
+  const path = configPath(env);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600);
+  return path;
+}
+
+export function removeConfig(env: NodeJS.ProcessEnv = process.env): void {
+  rmSync(configPath(env), { force: true });
+}

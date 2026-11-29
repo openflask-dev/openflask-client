@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+// The client for developers: delegate and follow factory jobs from anywhere, with only a URL and
+// a token. `faber mcp` serves the same operations to any MCP-capable agent over stdio.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { createInterface } from 'node:readline';
+import { RestApi } from './api';
+import { checkoutHere, type CheckoutInfo } from './checkout';
+import { waitForJob } from './wait';
+import { DEFAULT_URL, loadConfig, removeConfig, saveConfig } from './config';
+import { registerTools } from './tools';
+
+const USAGE = `usage:
+  faber login [url]                 save a personal token (paste it, or pipe it in)
+  faber logout | whoami
+  faber projects
+  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>]
+  faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
+                                    check a branch you pushed; "retry" checks it again
+  faber list | status <job> | result <job> | retry <job> | cancel <job>
+  faber wait <job>                  wait until it ends
+  faber checkout <job> [--print]    get its branch into the clone you are in
+  faber followup <job> "<message>"  more work on the same branch and PR
+  faber stop <job>                  end the run, keep the work
+  faber merge <job>                 check its pull request and get the link to confirm the merge
+  faber artifacts <job> [path]
+  faber mcp                         MCP server over stdio
+
+FABER_URL (default ${DEFAULT_URL}) and FABER_TOKEN override what login saved.`;
+
+const print = (value: unknown) => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+
+async function readToken(): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdin.isTTY ? process.stderr : undefined });
+  if (process.stdin.isTTY) process.stderr.write('Paste your token (create one under Account in the dashboard): ');
+  for await (const line of rl) {
+    rl.close();
+    return line.trim();
+  }
+  return '';
+}
+
+// Splits `--name value` options from the positional arguments.
+function options(args: string[], names: string[]): { rest: string[]; flags: Record<string, string> } {
+  const rest: string[] = [];
+  const flags: Record<string, string> = {};
+  for (let i = 0; i < args.length; i++) {
+    const name = args[i].startsWith('--') ? args[i].slice(2) : '';
+    if (names.includes(name)) {
+      if (args[i + 1] === undefined) throw new Error(`--${name} needs a value`);
+      flags[name] = args[++i];
+    } else rest.push(args[i]);
+  }
+  return { rest, flags };
+}
+
+async function main(): Promise<void> {
+  const [command, ...args] = process.argv.slice(2);
+  const config = loadConfig();
+  const api = new RestApi(config.url, config.token);
+  const job = (): string => {
+    if (!args[0]) throw new Error('missing job id');
+    return args[0];
+  };
+
+  switch (command) {
+    case 'login': {
+      const url = args[0] ?? config.url;
+      const token = await readToken();
+      if (!token) throw new Error('no token given');
+      const me = (await new RestApi(url, token).me()) as { email?: string } | null;
+      const path = saveConfig({ url, token });
+      console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})`);
+      return;
+    }
+    case 'logout':
+      removeConfig();
+      console.log('logged out');
+      return;
+    case 'whoami':
+      print({ url: config.url, user: await api.me() });
+      return;
+    case 'projects':
+      for (const p of (await api.projects()) as Array<{ id: string; name: string }>) console.log(`${p.id.padEnd(24)} ${p.name}`);
+      return;
+    case 'start': {
+      const { rest, flags } = options(args, ['pipeline', 'base', 'issue']);
+      const [project, ...words] = rest;
+      const prompt = words.join(' ').trim();
+      if (!project || !prompt) throw new Error('usage: faber start <project> "<task>"');
+      const r = (await api.delegate({ project, prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue })) as { jobId: string; pipeline: string };
+      console.log(`started job ${r.jobId} on ${project} (${r.pipeline})\n  faber status ${r.jobId}`);
+      return;
+    }
+    case 'verify': {
+      const { rest, flags } = options(args, ['base', 'issue']);
+      const [project, branch, ...words] = rest;
+      const prompt = words.join(' ').trim();
+      if (!project || !branch || !prompt) throw new Error('usage: faber verify <project> <branch> "<what it does>"');
+      const r = (await api.delegate({ project, prompt, branch, baseBranch: flags.base, issue: flags.issue })) as { jobId: string; pipeline: string };
+      console.log(`checking ${branch} of ${project} as job ${r.jobId} (${r.pipeline})\n  faber wait ${r.jobId}`);
+      return;
+    }
+    case 'list': {
+      const { items } = (await api.list()) as { items: Array<{ jobId: string; phase: string | null; project: string | null; costUsd: number; title: string | null }> };
+      for (const j of items) console.log(`${j.jobId}  ${(j.phase ?? '-').padEnd(12)} ${(j.project ?? '-').padEnd(20)} $${j.costUsd.toFixed(3)}  ${j.title ?? ''}`);
+      return;
+    }
+    case 'status':
+      print(await api.status(job()));
+      return;
+    case 'result':
+      print(await api.result(job()));
+      return;
+    case 'retry':
+      print(await api.retry(job()));
+      return;
+    case 'wait': {
+      const r = await waitForJob(api, job(), 24 * 3600_000, 5000, (phase) => console.error(`  ${phase}`));
+      console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
+      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
+      return;
+    }
+    case 'checkout': {
+      const info = (await api.checkout(job())) as CheckoutInfo & { prUrl: string | null; state: string; setupFailure?: string | null; agentNotes: { summary: string | null; findings: Array<{ id: string; title: string }> } };
+      if (!args.includes('--print')) checkoutHere(info, process.cwd());
+      console.log(`${info.state}  ${info.branch}${info.prUrl ? `\n${info.prUrl}` : ''}`);
+      if (args.includes('--print')) for (const c of info.commands) console.log(c);
+      if (info.note) console.log(info.note);
+      if (info.setupFailure) console.log(`\nThe repository's setup command failed during this job:\n${info.setupFailure.trimEnd()}`);
+      if (info.agentNotes.summary) console.log(`\n${info.agentNotes.summary}`);
+      for (const f of info.agentNotes.findings) console.log(`  ${f.id}: ${f.title}`);
+      return;
+    }
+    case 'followup': {
+      const message = args.slice(1).join(' ').trim();
+      if (!message) throw new Error('usage: faber followup <job> "<message>"');
+      const r = (await api.followUp(job(), message)) as { jobId: string };
+      console.log(`follow-up queued as job ${r.jobId}\n  faber status ${r.jobId}`);
+      return;
+    }
+    case 'merge': {
+      const plan = (await api.mergePlan(job())) as unknown as { title: string; prUrl: string; method: string; checks: Array<{ name: string; state: string }>; blockers: string[]; confirmUrl?: string };
+      console.log(`${plan.title}\n${plan.prUrl}\nmethod: ${plan.method}`);
+      console.log(plan.checks.length ? plan.checks.map((c) => `  ${c.name}: ${c.state}`).join('\n') : '  no CI checks');
+      if (!plan.confirmUrl) throw new Error(`cannot be merged: ${plan.blockers.join('; ')}`);
+      if ((plan as { how?: string }).how === 'update-branch') console.log('\nThe base has moved: confirming first updates the branch; confirm again once its checks pass.');
+      console.log(`\nNot merged yet. Open this and confirm:\n  ${plan.confirmUrl}`);
+      return;
+    }
+    case 'stop':
+      await api.stop(job());
+      console.log(`stop sent to job ${job()}`);
+      return;
+    case 'cancel':
+      await api.cancel(job());
+      console.log(`cancel sent to job ${job()}`);
+      return;
+    case 'artifacts': {
+      const out = await api.artifacts(job(), args[1]);
+      if (Array.isArray(out)) for (const f of out) console.log(f);
+      else print(out);
+      return;
+    }
+    case 'mcp': {
+      const server = new McpServer({ name: 'faber', version: '0.1.0' });
+      registerTools(server, api);
+      await server.connect(new StdioServerTransport());
+      return;
+    }
+    default:
+      console.log(USAGE);
+      process.exitCode = command && command !== 'help' ? 1 : 0;
+  }
+}
+
+main().catch((e) => {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exit(1);
+});

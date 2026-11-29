@@ -1,0 +1,25 @@
+{
+  "name": "faber-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Faber client: give work to your company's Faber from a terminal or a coding agent.",
+  "bin": {
+    "faber": "dist/faber.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc && node -e \"fs.chmodSync('dist/faber.js', 0o755)\"",
+    "prepare": "npm run build",
+    "test": "npm run build && tsc -p test && node --test dist-test/test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
