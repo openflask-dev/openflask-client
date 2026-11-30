@@ -4,7 +4,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const DEFAULT_URL = 'http://127.0.0.1:4141';
 
 export interface ClientConfig {
   url: string;
@@ -17,7 +16,8 @@ export const configPath = (env: NodeJS.ProcessEnv = process.env): string =>
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ClientConfig {
   const path = configPath(env);
   const saved = (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}) as Partial<ClientConfig>;
-  const url = env.FABER_URL ?? saved.url ?? DEFAULT_URL;
+  // Empty until signed in: there is no server to assume, it is the company's.
+  const url = env.FABER_URL ?? saved.url ?? '';
   // A saved token belongs to the server it was saved for.
   const savedToken = !env.FABER_URL || env.FABER_URL === saved.url ? saved.token : undefined;
   return { url, token: env.FABER_TOKEN ?? savedToken };

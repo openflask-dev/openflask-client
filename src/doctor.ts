@@ -34,7 +34,7 @@ function commandCheck(env: NodeJS.ProcessEnv): Check {
 async function serverChecks(env: NodeJS.ProcessEnv): Promise<Check[]> {
   const config = loadConfig(env);
   const login = 'run "faber login <your company\'s Faber address>" and sign in in the browser it opens';
-  if (!config.token && !env.FABER_URL && config.url.startsWith('http://127.0.0.1')) {
+  if (!config.url) {
     return [{ id: 'login', ok: false, detail: `not logged in (nothing in ${configPath(env)})`, fix: login }];
   }
   const api = new RestApi(config.url, config.token);

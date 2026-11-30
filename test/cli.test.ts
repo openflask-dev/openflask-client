@@ -32,6 +32,10 @@ test('login saves what the server accepts; commands and agent tools use it', asy
     });
 
   try {
+    // No server is assumed: before signing in there is nothing to talk to.
+    assert.match((await run(['projects'])).out, /not signed in/);
+    assert.match((await run(['login'])).out, /say where your company's Faber is/);
+    assert.equal(seen.length, 0);
     const refused = await run(['login', url, '--token'], 'bad\n');
     assert.deepEqual([refused.code, loadConfig(env).token], [1, undefined]);
 

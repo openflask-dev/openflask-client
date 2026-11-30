@@ -50,6 +50,7 @@ export class RestApi implements FactoryApi {
   ) {}
 
   private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
+    if (!this.url) throw new ApiError('not signed in: run "faber login <your company\'s Faber address>"', 0);
     let res: Response;
     try {
       res = await fetch(`${this.url.replace(/\/+$/, '')}/v1${path}`, {

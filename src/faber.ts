@@ -8,7 +8,7 @@ import { Writable } from 'node:stream';
 import { RestApi } from './api';
 import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
-import { DEFAULT_URL, loadConfig, removeConfig, saveConfig } from './config';
+import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -32,7 +32,7 @@ const USAGE = `usage:
   faber artifacts <job> [path]
   faber mcp                         MCP server over stdio
 
-FABER_URL (default ${DEFAULT_URL}) and FABER_TOKEN override what login saved. BROWSER names the
+FABER_URL and FABER_TOKEN override what login saved. BROWSER names the
 browser to open.`;
 
 const print = (value: unknown) => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
@@ -90,6 +90,7 @@ async function main(): Promise<void> {
     case 'login': {
       const withToken = args.includes('--token');
       const url = args.find((a) => !a.startsWith('--')) ?? config.url;
+      if (!url) throw new Error("say where your company's Faber is: faber login https://faber.example.com");
       let token: string | undefined;
       let lasts = '';
       if (withToken) {
@@ -170,7 +171,7 @@ async function main(): Promise<void> {
     case 'wait': {
       const r = await waitForJob(api, job(), 24 * 3600_000, 5000, (phase) => console.error(`  ${phase}`));
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
-      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
+      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
       return;
     }
     case 'checkout': {
