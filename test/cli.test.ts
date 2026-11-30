@@ -18,7 +18,14 @@ test('login saves what the server accepts; commands and agent tools use it', asy
   const server = createServer((req, res) => {
     seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
     const ok = req.headers.authorization === 'Bearer good';
-    const body = !ok ? { error: 'unauthenticated' } : req.url === '/v1/projects' ? [{ id: 'web-app', name: 'Web app' }] : { email: 'dev@example.invalid' };
+    const automation = (id: string) => ({ id, name: `Task ${id}`, state: 'paused', note: 'by hand', schedule: '0 3 * * *', timezone: 'UTC', nextRunAt: null, spentUsd: 1, monthlyBudgetUsd: 5, projects: ['web-app'] });
+    const body = !ok
+      ? { error: 'unauthenticated' }
+      : req.url === '/v1/projects'
+        ? [{ id: 'web-app', name: 'Web app' }]
+        : req.url?.startsWith('/v1/automations?')
+          ? { total: 2, items: [automation(req.url.endsWith('page=2') ? 'second' : 'first')] }
+          : { email: 'dev@example.invalid' };
     res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -44,6 +51,15 @@ test('login saves what the server accepts; commands and agent tools use it', asy
     assert.equal(JSON.parse(readFileSync(config, 'utf8')).url, url);
     assert.equal(statSync(config).mode & 0o777, 0o600);
     assert.match((await run(['projects'])).out, /web-app +Web app/);
+    // Every page is listed; pausing is sent, running and resuming are pointed to the dashboard.
+    const listed = (await run(['automations'])).out;
+    assert.match(listed, /first[\s\S]*paused \(by hand\)[\s\S]*second/);
+    assert.equal((await run(['automations', 'pause', 'first'])).code, 0);
+    assert.ok(seen.includes('POST /v1/automations/first/pause Bearer good'));
+    const before = seen.length;
+    const refused2 = await run(['automations', 'run', 'first']);
+    assert.deepEqual([refused2.code, seen.length], [1, before]);
+    assert.match(refused2.out, /#automations\/first/);
     // A saved token is not sent to another server.
     assert.equal(loadConfig({ ...env, FABER_URL: 'http://elsewhere.invalid' }).token, undefined);
 

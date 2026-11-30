@@ -86,6 +86,7 @@ to see, and write each task so that it makes sense on its own.
 | `faber checkout <job> [--print]` | Get its branch into the clone you are in |
 | `faber followup <job> "<message>"` | More work on the same branch and pull request |
 | `faber stop <job>` / `retry <job>` / `cancel <job>` | End and keep the work, run again, cancel |
+| `faber automations` / `automations pause <id>` | Work on a timetable: list it, or stop one (run and resume in the dashboard) |
 | `faber merge <job>` | Check the pull request and get the link where you confirm the merge |
 | `faber mcp` | The MCP server your agent runs |
 
