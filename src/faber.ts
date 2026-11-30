@@ -10,10 +10,12 @@ import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { DEFAULT_URL, loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
+import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
 const USAGE = `usage:
-  faber login [url]                 save a personal token (paste it, or pipe it in)
+  faber login [url]                 sign in through your browser
+  faber login <url> --token         use a token made in the dashboard instead (CI, no browser)
   faber logout | whoami
   faber setup [agent...]            connect your coding agents (opencode, claude, codex, cursor)
   faber doctor [--json]             what is set up and what is missing
@@ -30,7 +32,8 @@ const USAGE = `usage:
   faber artifacts <job> [path]
   faber mcp                         MCP server over stdio
 
-FABER_URL (default ${DEFAULT_URL}) and FABER_TOKEN override what login saved.`;
+FABER_URL (default ${DEFAULT_URL}) and FABER_TOKEN override what login saved. BROWSER names the
+browser to open.`;
 
 const print = (value: unknown) => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 
@@ -62,10 +65,22 @@ function options(args: string[], names: string[]): { rest: string[]; flags: Reco
   return { rest, flags };
 }
 
+function latest(): RestApi {
+  return new Proxy({} as RestApi, {
+    get: (_target, name) => (...args: unknown[]) => {
+      const { url, token } = loadConfig();
+      const api = new RestApi(url, token) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>;
+      return api[name](...args);
+    },
+  });
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const config = loadConfig();
-  const api = new RestApi(config.url, config.token);
+  // `faber mcp` runs for as long as the agent does, so it reads the sign-in at each call: signing
+  // in again takes effect without restarting the agent.
+  const api = command === 'mcp' ? latest() : new RestApi(config.url, config.token);
   const job = (): string => {
     if (!args[0]) throw new Error('missing job id');
     return args[0];
@@ -73,12 +88,24 @@ async function main(): Promise<void> {
 
   switch (command) {
     case 'login': {
-      const url = args[0] ?? config.url;
-      const token = await readToken();
-      if (!token) throw new Error('no token given');
+      const withToken = args.includes('--token');
+      const url = args.find((a) => !a.startsWith('--')) ?? config.url;
+      let token: string | undefined;
+      let lasts = '';
+      if (withToken) {
+        token = await readToken();
+        if (!token) throw new Error('no token given');
+      } else if ((await signInOffered(url)) === 'browser') {
+        const login = await browserLogin(url, (address) => {
+          console.log(`Opening your browser to sign in. If it does not open, go to:\n  ${address}`);
+          openBrowser(address);
+        });
+        token = login.token;
+        lasts = `\nsigned in until ${login.idleDays} days pass without use, and ${login.maxDays} days at most`;
+      }
       const me = (await new RestApi(url, token).me()) as { email?: string } | null;
       const path = saveConfig({ url, token });
-      console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})`);
+      console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})${lasts}`);
       return;
     }
     case 'setup': {
@@ -96,6 +123,9 @@ async function main(): Promise<void> {
       return;
     }
     case 'logout':
+      // A browser sign-in is ended on the server too; a server that cannot be reached keeps it
+      // until it lapses.
+      if (config.token) await new RestApi(config.url, config.token).endLogin().catch((e: Error) => console.error(`the server was not told: ${e.message}`));
       removeConfig();
       console.log('logged out');
       return;

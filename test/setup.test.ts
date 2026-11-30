@@ -65,7 +65,7 @@ test('doctor says what is missing, then that all is well', async () => {
   const m = machine('codex');
   const first = await doctor(m.env);
   assert.deepEqual([first.ok, first.checks.filter((c) => !c.ok).map((c) => c.id)], [false, ['login', 'agents']]);
-  assert.match(first.checks.find((c) => c.id === 'login')!.fix!, /your own terminal/);
+  assert.match(first.checks.find((c) => c.id === 'login')!.fix!, /sign in in the browser/);
 
   const server = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(req.url === '/v1/projects' ? [{ id: 'web' }] : { email: 'dev@example.invalid' })));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

@@ -10,8 +10,8 @@ address:
 
 > Set up Faber from https://github.com/embleo/faber-client for https://faber.example.com
 
-It follows [`AGENTS.md`](AGENTS.md). The one thing you do yourself is sign in, so your token never
-passes through the agent.
+It follows [`AGENTS.md`](AGENTS.md). The one thing you do yourself is sign in, in the browser it
+opens.
 
 ## Set up by hand
 
@@ -29,7 +29,7 @@ npm install
 # 3. make `faber` a command on your computer
 npm link
 
-# 4. sign in (create the token in the Faber dashboard: account button -> Configure account)
+# 4. sign in: your browser opens, you sign in as you do to the Faber dashboard
 faber login https://faber.example.com
 
 # 5. connect your coding agents and install the Faber skill
@@ -74,7 +74,7 @@ to see, and write each task so that it makes sense on its own.
 
 | Command | What it does |
 |---|---|
-| `faber login [url]` / `logout` / `whoami` | Connect, disconnect, show who you are |
+| `faber login [url]` / `logout` / `whoami` | Sign in through the browser, sign out, show who you are |
 | `faber setup [agent...]` | Connect your coding agents and install the skill |
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
@@ -91,7 +91,14 @@ to see, and write each task so that it makes sense on its own.
 
 What you may do follows your role on each repository, and your company can switch some actions off.
 
-`FABER_URL` and `FABER_TOKEN` override what `login` saved, in `~/.config/faber/config.json`.
+### Signing in
+
+A sign-in lapses after 3 days without use, and after 30 days at most; run `faber login` again, and a
+running agent picks it up. `faber logout` ends it on the server too.
+
+The browser must be on the same computer as the command. Where it is not (SSH, CI), create a token in
+the dashboard (account button -> Configure account) and use `faber login <url> --token`, or set
+`FABER_URL` and `FABER_TOKEN`, which override what `login` saved in `~/.config/faber/config.json`.
 
 ## Update, remove
 
@@ -102,7 +109,7 @@ faber logout && npm unlink -g faber-client   # remove
 
 To remove it from your agents too: delete the `faber` MCP server from each (`claude mcp remove faber
 --scope user`, `codex mcp remove faber`, or its settings file) and the `faber` link in
-`~/.claude/skills` and `~/.agents/skills`. Then delete the folder, and revoke your token in the
+`~/.claude/skills` and `~/.agents/skills`. Then delete the folder, and revoke any token you made in the
 dashboard.
 
 ## Develop

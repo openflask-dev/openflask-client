@@ -32,10 +32,10 @@ test('login saves what the server accepts; commands and agent tools use it', asy
     });
 
   try {
-    const refused = await run(['login', url], 'bad\n');
+    const refused = await run(['login', url, '--token'], 'bad\n');
     assert.deepEqual([refused.code, loadConfig(env).token], [1, undefined]);
 
-    const login = await run(['login', url], 'good\n');
+    const login = await run(['login', url, '--token'], 'good\n');
     assert.match(login.out, /logged in to .* as dev@example\.invalid/);
     assert.equal(JSON.parse(readFileSync(config, 'utf8')).url, url);
     assert.equal(statSync(config).mode & 0o777, 0o600);

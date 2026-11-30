@@ -49,7 +49,7 @@ export class RestApi implements FactoryApi {
     private readonly token?: string,
   ) {}
 
-  private async call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
     let res: Response;
     try {
       res = await fetch(`${this.url.replace(/\/+$/, '')}/v1${path}`, {
@@ -77,6 +77,8 @@ export class RestApi implements FactoryApi {
   }
 
   me = () => this.call('GET', '/me');
+  // Ends a browser sign-in on the server.
+  endLogin = () => this.call('DELETE', '/cli-session');
   projects = () => this.call('GET', '/projects');
   delegate = (input: DelegateInput) => this.call('POST', '/jobs', input);
   pipelines = async () => {

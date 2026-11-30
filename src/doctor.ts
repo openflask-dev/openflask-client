@@ -33,7 +33,7 @@ function commandCheck(env: NodeJS.ProcessEnv): Check {
 
 async function serverChecks(env: NodeJS.ProcessEnv): Promise<Check[]> {
   const config = loadConfig(env);
-  const login = 'run "faber login <your company\'s Faber address>" in your own terminal';
+  const login = 'run "faber login <your company\'s Faber address>" and sign in in the browser it opens';
   if (!config.token && !env.FABER_URL && config.url.startsWith('http://127.0.0.1')) {
     return [{ id: 'login', ok: false, detail: `not logged in (nothing in ${configPath(env)})`, fix: login }];
   }
