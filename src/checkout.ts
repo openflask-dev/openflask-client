@@ -16,7 +16,8 @@ export const remoteRepo = (url: string): string | null =>
 export function checkoutHere(info: CheckoutInfo, cwd: string): void {
   if (!info.commands.length) throw new Error(info.note ?? 'there is nothing to check out');
   // The branch comes from the server: check it again before giving it to git.
-  if (!/^factory\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(info.branch)) throw new Error(`unexpected branch name "${info.branch}"`);
+  // `factory/` is what earlier jobs used.
+  if (!/^(?:faber|factory)\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(info.branch)) throw new Error(`unexpected branch name "${info.branch}"`);
   const git = (args: string[], stdio: 'pipe' | 'inherit' = 'inherit') => execFileSync('git', args, { cwd, stdio: stdio === 'pipe' ? 'pipe' : 'inherit' });
   let origin: string;
   try {

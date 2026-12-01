@@ -17,19 +17,19 @@ test('faber checkout switches to the branch, only inside a clone of that reposit
   git(dir, 'init', '-q', '-b', 'main', 'remote');
   git(join(dir, 'remote'), 'commit', '-q', '--allow-empty', '-m', 'init');
   git(dir, 'clone', '-q', 'remote', 'mine');
-  git(join(dir, 'remote'), 'switch', '-q', '-c', 'factory/abcd1234');
+  git(join(dir, 'remote'), 'switch', '-q', '-c', 'faber/abcd1234-add-it');
   writeFileSync(join(dir, 'remote', 'work.txt'), 'done\n');
   git(join(dir, 'remote'), 'add', '-A');
   git(join(dir, 'remote'), 'commit', '-q', '-m', 'factory work');
 
   const mine = join(dir, 'mine');
-  const info = { repo: 'acme/app', branch: 'factory/abcd1234', commands: ['x'], note: null };
+  const info = { repo: 'acme/app', branch: 'faber/abcd1234-add-it', commands: ['x'], note: null };
   assert.throws(() => checkoutHere(info, mine), /origin is not acme\/app/);
   // A GitHub origin that git reads from the local stand-in.
   git(mine, 'config', 'remote.origin.url', 'https://github.com/acme/app.git');
   git(mine, 'config', `url.${join(dir, 'remote')}.insteadOf`, 'https://github.com/acme/app.git');
   checkoutHere(info, mine);
-  assert.equal(git(mine, 'branch', '--show-current'), 'factory/abcd1234');
+  assert.equal(git(mine, 'branch', '--show-current'), 'faber/abcd1234-add-it');
   assert.equal(git(mine, 'log', '-1', '--format=%s'), 'factory work');
   assert.throws(() => checkoutHere({ ...info, branch: '--upload-pack=x' }, mine), /unexpected branch/);
 });
