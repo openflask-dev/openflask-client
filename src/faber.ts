@@ -50,8 +50,8 @@ const USAGE = `usage:
   faber stop <job>                  end the run, keep the work
   faber merge <job>                 check its pull request and get the link to confirm the merge
   faber artifacts <job> [path]
-  faber automations                 work on a timetable that you can see
-  faber automations pause <id>      stop it; run and resume are done in the dashboard
+  faber schedules                 work on a timetable that you can see
+  faber schedules pause <id>      stop it; run and resume are done in the dashboard
   faber mcp                         MCP server over stdio
 
 FABER_URL and FABER_TOKEN override what login saved. BROWSER names the
@@ -239,20 +239,20 @@ async function main(): Promise<void> {
       await api.cancel(job());
       console.log(`cancel sent to job ${job()}`);
       return;
-    case 'automations': {
+    case 'schedules': {
       const [action = 'list', id] = args;
       if (action === 'pause' && id) {
-        await api.pauseAutomation(id);
+        await api.pauseSchedule(id);
         console.log(`paused ${id}`);
       } else if ((action === 'run' || action === 'resume') && id) {
-        console.log(`${action === 'run' ? 'Running' : 'Resuming'} spends money, so it is done in the dashboard:\n  ${config.url.replace(/\/+$/, '')}/#automations/${encodeURIComponent(id)}`);
+        console.log(`${action === 'run' ? 'Running' : 'Resuming'} spends money, so it is done in the dashboard:\n  ${config.url.replace(/\/+$/, '')}/#schedules/${encodeURIComponent(id)}`);
         process.exitCode = 1;
       } else if (action === 'list') {
         type Item = { id: string; name: string; state: string; note: string | null; schedule: string; timezone: string; nextRunAt: string | null; spentUsd: number; monthlyBudgetUsd: number; projects: string[] };
         let page = 1;
         let seen = 0;
         for (;;) {
-          const found = (await api.automations(page)) as { items: Item[]; total: number };
+          const found = (await api.schedules(page)) as { items: Item[]; total: number };
           for (const a of found.items) {
             const when = a.state === 'paused' ? `paused${a.note ? ` (${a.note})` : ''}` : a.nextRunAt ? `next ${new Date(a.nextRunAt).toLocaleString()}` : a.state;
             console.log(`${a.id.padEnd(28)} ${a.name}\n  ${a.schedule} ${a.timezone}, ${when}\n  $${a.spentUsd.toFixed(2)} of $${a.monthlyBudgetUsd} this month, on ${a.projects.join(', ')}`);
@@ -261,8 +261,8 @@ async function main(): Promise<void> {
           if (!found.items.length || seen >= found.total) break;
           page += 1;
         }
-        if (!seen) console.log('no automations');
-      } else throw new Error('usage: faber automations [pause <id>]');
+        if (!seen) console.log('no schedules');
+      } else throw new Error('usage: faber schedules [pause <id>]');
       return;
     }
     case 'take': {

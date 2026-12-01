@@ -90,8 +90,8 @@ export class RestApi implements FactoryApi {
 
   me = () => this.call('GET', '/me');
   // Work on a timetable. Only listing and pausing: running and resuming are done in the dashboard.
-  automations = (page = 1) => this.call('GET', `/automations?page=${page}`);
-  pauseAutomation = (id: string) => this.call('POST', `/automations/${encodeURIComponent(id)}/pause`);
+  schedules = (page = 1) => this.call('GET', `/schedules?page=${page}`);
+  pauseSchedule = (id: string) => this.call('POST', `/schedules/${encodeURIComponent(id)}/pause`);
   // Ends a browser sign-in on the server.
   endLogin = () => this.call('DELETE', '/cli-session');
   projects = () => this.call('GET', '/projects');
