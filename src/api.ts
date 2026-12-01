@@ -26,7 +26,7 @@ export interface FactoryApi {
   checkout(jobId: string): Promise<unknown>;
   followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
   // Merges the job's pull request: asking is the decision, nothing asks again.
-  merge(jobId: string): Promise<unknown>;
+  merge(jobId: string, how?: string): Promise<unknown>;
   retry(jobId: string): Promise<unknown>;
   // The files a job produced; with a path, that file's content.
   artifacts(jobId: string, path?: string): Promise<unknown>;
@@ -101,7 +101,7 @@ export class RestApi implements FactoryApi {
   checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
   followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
-  merge = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`);
+  merge = (jobId: string, how?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});
   stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
   release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);
   // Taking and handing back a step need your clone, so only this client does them.

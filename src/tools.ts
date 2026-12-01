@@ -106,8 +106,8 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
   server.tool(
     'merge',
     "Merge a job's pull request, only when the person has asked you to. Their asking is the decision: Faber then brings the branch up to date, has an agent resolve any conflicts, waits for the checks and merges, with nobody asked again. Returns the job id that does it: follow it with \"wait\". It stops, with the reason, if it cannot be merged.",
-    jobId,
-    (a) => run(() => api.merge(a.jobId)),
+    { ...jobId, how: z.string().optional().describe('A way to merge from the "pipelines" tool. Leave out for the usual one.') },
+    (a) => run(() => api.merge(a.jobId, a.how)),
   );
   server.tool('cancel', 'Cancel a running job.', jobId, (a) => run(() => api.cancel(a.jobId)));
   server.tool(

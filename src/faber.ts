@@ -48,7 +48,8 @@ const USAGE = `usage:
   faber followup <job> "<message>" [--mine <steps>]
                                     more work on the same branch and PR
   faber stop <job>                  end the run, keep the work
-  faber merge <job>                 merge its pull request (resolving conflicts); asking is the decision
+  faber merge <job> [--how <request>]
+                                    merge its pull request; asking is the decision
   faber artifacts <job> [path]
   faber schedules                 work on a timetable that you can see
   faber schedules pause <id>      stop it; run and resume are done in the dashboard
@@ -223,7 +224,8 @@ async function main(): Promise<void> {
       return;
     }
     case 'merge': {
-      const r = (await api.merge(job())) as { jobId: string };
+      const { flags } = options(args.slice(1), ['how']);
+      const r = (await api.merge(job(), flags.how)) as { jobId: string };
       console.log(`merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  faber wait ${r.jobId}`);
       return;
     }
