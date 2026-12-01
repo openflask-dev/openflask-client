@@ -12,7 +12,7 @@ import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
 import { handBack, stageNotes, submitStage, takeStage, type Stage } from './stage';
-import { finishWork } from './finish';
+import { giveToFaber } from './finish';
 import { dropMark, share } from './mark';
 import { reportCommand } from './report';
 import { watchJob } from './watch';
@@ -27,10 +27,11 @@ const USAGE = `usage:
                                     connect your coding agents (opencode, claude, codex, cursor)
   faber doctor [--json]             what is set up and what is missing
   faber projects
-  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>]
-                                    --mine plan,build: steps you run yourself
+  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>] [--fresh]
+                                    from this clone: work of yours committed here is finished by
+                                    Faber, with none it is a new job. --fresh: leave your work out
   faber finish <project> "<what is left>" [--base <branch>]
-                                    have Faber finish the work you committed here
+                                    the same, but only to finish what you committed here
   faber take <job>                  take your step, in your clone
   faber stage <job>                 what your step asks for
   faber submit <job> "<summary>" [--outcome <o>] [--output <file>] [--keep-protected]
@@ -157,23 +158,15 @@ async function main(): Promise<void> {
     case 'projects':
       for (const p of (await api.projects()) as Array<{ id: string; name: string }>) console.log(`${p.id.padEnd(24)} ${p.name}`);
       return;
-    case 'start': {
-      const { rest, flags } = options(args, ['pipeline', 'base', 'issue', 'mine']);
+    case 'start':
+    case 'finish': {
+      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'mine']);
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
-      if (!project || !prompt) throw new Error('usage: faber start <project> "<task>"');
+      if (!project || !prompt) throw new Error(`usage: faber ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
       const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
-      const r = (await api.delegate({ project, prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine })) as { jobId: string; pipeline: string };
-      console.log(`started job ${r.jobId} on ${project} (${r.pipeline})\n  ${mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber status ${r.jobId}`}`);
-      return;
-    }
-    case 'finish': {
-      const { rest, flags } = options(args, ['base']);
-      const [project, ...words] = rest;
-      const brief = words.join(' ').trim();
-      if (!project || !brief) throw new Error('usage: faber finish <project> "<what is left>"');
-      const r = await finishWork(new RestApi(config.url, config.token), project, process.cwd(), brief, flags.base);
-      console.log(`Faber is finishing ${r.branch} as job ${r.jobId}\n  faber wait ${r.jobId}`);
+      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine, fresh: args.includes('--fresh'), mustFinish: command === 'finish' });
+      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber wait ${r.jobId}`}`);
       return;
     }
     case 'verify': {

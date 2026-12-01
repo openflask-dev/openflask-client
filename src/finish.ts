@@ -1,8 +1,10 @@
-// "Complete it with Faber": pushes what you committed and starts a job that continues from there.
-// Faber works on a branch of its own, so yours stays as you left it.
+// Giving work to Faber from a clone. The code looks at the clone and decides, so that nobody has to
+// guess: work of yours that is committed is handed over to be finished, and with none a new job
+// starts from the base branch. Faber works on a branch of its own: yours is never written.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import type { RestApi } from './api';
+import type { DelegateInput, RestApi } from './api';
+import { remoteRepo } from './checkout';
 
 const git = (cwd: string, ...args: string[]): string => {
   try {
@@ -20,21 +22,110 @@ const tryGit = (cwd: string, ...args: string[]): string | null => {
   }
 };
 
-export async function finishWork(api: Pick<RestApi, 'delegate'>, project: string, directory: string, brief: string, base?: string): Promise<{ jobId: string; branch: string }> {
-  const top = tryGit(resolve(directory), 'rev-parse', '--show-toplevel');
-  if (!top) throw new Error('run this in a clone of the repository');
-  if (!brief.trim()) throw new Error('say what you want finished');
-  const left = git(top, 'status', '--porcelain', '--', '.', ':!.faber-run');
-  if (left) throw new Error(`commit your work first, or Faber will not have it:\n${left}`);
-  const main = base ?? tryGit(top, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')?.replace(/^origin\//, '') ?? 'main';
-  git(top, 'fetch', 'origin', main);
-  if (git(top, 'rev-list', '--count', `origin/${main}..HEAD`) === '0') throw new Error(`there is nothing of yours beyond ${main}: commit your work first`);
-  const current = tryGit(top, 'branch', '--show-current') ?? '';
-  if (/^(faber|factory)\//.test(current)) throw new Error(`${current} is one of Faber's branches: ask for more on its job with "faber followup <job>"`);
-  // Work committed straight on the base branch goes up under a name of its own.
-  const branch = !current || current === main ? `handoff/${git(top, 'rev-parse', '--short', 'HEAD')}` : current;
-  // Never forced: if the repository's branch has other commits, that is for you to settle.
-  git(top, 'push', 'origin', `HEAD:refs/heads/${branch}`);
-  const started = (await api.delegate({ project, prompt: brief.trim(), continue: branch, ...(base ? { baseBranch: base } : {}) })) as { jobId: string };
-  return { jobId: started.jobId, branch };
+export interface Clone {
+  top: string;
+  origin: string | null;
+  base: string;
+  // Empty when on no branch.
+  branch: string;
+  // What is changed but not committed.
+  unsaved: string;
+  // Commits beyond the base branch on the repository.
+  commits: number;
 }
+
+// What a folder holds, or null when it is not a clone. Reads only, besides fetching the base branch.
+export function inspectClone(directory: string, base?: string): Clone | null {
+  const top = tryGit(resolve(directory), 'rev-parse', '--show-toplevel');
+  if (!top) return null;
+  const main = base ?? tryGit(top, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')?.replace(/^origin\//, '') ?? 'main';
+  tryGit(top, 'fetch', '--quiet', 'origin', main);
+  const counted = tryGit(top, 'rev-list', '--count', `origin/${main}..HEAD`);
+  if (counted === null) throw new Error(`cannot tell what is beyond ${main}: ${main} is not on the repository this clone came from`);
+  return {
+    top,
+    origin: tryGit(top, 'config', '--get', 'remote.origin.url'),
+    base: main,
+    branch: tryGit(top, 'branch', '--show-current') ?? '',
+    unsaved: git(top, 'status', '--porcelain', '--', '.', ':!.faber-run'),
+    commits: Number(counted),
+  };
+}
+
+export interface Given {
+  project: string;
+  directory: string;
+  prompt: string;
+  pipeline?: string;
+  baseBranch?: string;
+  issue?: string;
+  mine?: string[];
+  // Only when the person says to ignore what they have here and start from the base branch.
+  fresh?: boolean;
+  // Refuse to start a new job: what is wanted is their work finished.
+  mustFinish?: boolean;
+}
+
+export interface Started {
+  jobId: string;
+  pipeline?: string;
+  mode: 'finish' | 'new';
+  branch?: string;
+  commits?: number;
+  said: string;
+}
+
+type GiveApi = Pick<RestApi, 'delegate' | 'projects'>;
+
+export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> {
+  if (!given.prompt.trim()) throw new Error('say what is wanted');
+  const clone = inspectClone(given.directory, given.baseBranch);
+  const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, mine: given.mine } satisfies DelegateInput;
+  const started = async (extra: Partial<DelegateInput>) => (await api.delegate({ ...asked, ...extra })) as { jobId: string; pipeline?: string };
+
+  if (!clone) {
+    if (!given.fresh) throw new Error(`${given.directory} is not a git clone, so Faber cannot tell whether you have work here. Give the folder of your clone of the repository, or, only if you mean to start from nothing, say fresh.`);
+    if (given.mustFinish) throw new Error(`${given.directory} is not a git clone: there is nothing of yours to finish`);
+    const r = await started({});
+    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${given.baseBranch ?? 'the base branch'}: no clone was given.` };
+  }
+
+  // The folder must be of the repository the project is.
+  const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string }>).find((p) => p.id === given.project);
+  const theirs = clone.origin ? remoteRepo(clone.origin)?.toLowerCase() : undefined;
+  const wanted = project?.repoUrl ? remoteRepo(project.repoUrl)?.toLowerCase() : undefined;
+  if (wanted && theirs !== wanted) throw new Error(`this folder is a clone of ${theirs ?? 'another repository'}, not of ${given.project} (${wanted}): give the folder of your clone of it`);
+
+  if (clone.commits === 0 && !clone.unsaved) {
+    if (given.mustFinish) throw new Error(`there is nothing of yours beyond ${clone.base} here: commit your work first`);
+    const r = await started({});
+    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${clone.base}: this clone has no work of yours.` };
+  }
+  if (given.fresh) {
+    const r = await started({});
+    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${clone.base}, leaving out the work in this clone, as asked.` };
+  }
+  if (clone.unsaved) throw new Error(`you have changes that are not committed:\n${clone.unsaved}\nCommit them and give the work to Faber again to have it finished, or, only if you mean to leave them out, say fresh.`);
+  if (/^(faber|factory)\//.test(clone.branch)) throw new Error(`${clone.branch} is one of Faber's branches: ask for more on its job with followup`);
+
+  // Work committed straight on the base branch goes up under a name of its own.
+  const branch = !clone.branch || clone.branch === clone.base ? `handoff/${git(clone.top, 'rev-parse', '--short', 'HEAD')}` : clone.branch;
+  // Never forced: if the repository's branch has other commits, that is for the person to settle.
+  git(clone.top, 'push', 'origin', `HEAD:refs/heads/${branch}`);
+  const r = await started({ continue: branch });
+  const n = clone.commits;
+  return { jobId: r.jobId, pipeline: r.pipeline, mode: 'finish', branch, commits: n, said: `Continuing ${branch} (${n} commit${n === 1 ? '' : 's'} beyond ${clone.base}): Faber finishes it on a branch of its own.` };
+}
+
+// Pushes the clone's branch and has Faber check it, changing nothing.
+export async function checkOwnBranch(api: GiveApi, given: { project: string; directory: string; prompt: string; issue?: string; baseBranch?: string }): Promise<{ jobId: string; branch: string; said: string }> {
+  const clone = inspectClone(given.directory, given.baseBranch);
+  if (!clone) throw new Error(`${given.directory} is not a git clone: give the folder of your clone with the work committed`);
+  if (clone.unsaved) throw new Error(`you have changes that are not committed:\n${clone.unsaved}\nCommit them first, or they will not be checked.`);
+  if (!clone.branch || clone.branch === clone.base) throw new Error(`you are on ${clone.base}: put the work on a branch of its own to have it checked`);
+  if (clone.commits === 0) throw new Error(`there is nothing of yours beyond ${clone.base} on ${clone.branch}`);
+  git(clone.top, 'push', 'origin', `HEAD:refs/heads/${clone.branch}`);
+  const r = (await api.delegate({ project: given.project, prompt: given.prompt, branch: clone.branch, baseBranch: given.baseBranch, issue: given.issue })) as { jobId: string };
+  return { jobId: r.jobId, branch: clone.branch, said: `Checking ${clone.branch} (${clone.commits} commit${clone.commits === 1 ? '' : 's'}): Faber changes nothing on it.` };
+}
+

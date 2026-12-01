@@ -72,15 +72,18 @@ to see, and write each task so that it makes sense on its own.
 
 ## Finish what you started
 
-Work as you always do. When you want Faber to take it from there, tell your agent *"complete it with
-Faber"*, or commit and run:
+Work as you always do, commit, and tell your agent *"complete it with Faber"*. You don't pick a mode:
+Faber's tool looks at your clone.
 
-```sh
-faber finish <project> "what is left to do"
-```
+| Your clone has | What happens |
+|---|---|
+| work committed beyond the base branch | it is pushed and Faber continues from it, on a branch of its own: yours is never written |
+| nothing of yours | a new job from the base branch |
+| uncommitted changes | refused: commit first |
 
-Your commits are pushed and Faber continues from them on a branch of its own: yours is not changed.
-It then runs the checks and review and opens a pull request.
+It always says which it did. To start from the base branch despite your work, you must say so
+(`--fresh`). The terminal does the same: `faber start <project> "what is left"` in your clone, or
+`faber finish <project> "what is left"`, which refuses to start anything new.
 
 ## Run steps yourself
 
@@ -125,10 +128,9 @@ sends its agent a message.
 | `faber setup [agent...]` | Connect your coding agents and install the skill |
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
-| `faber finish <project> "<what is left>"` | Have Faber finish work you committed |
+| `faber start <project> "<task>"` / `finish <project> "<what is left>"` | Give work to Faber from your clone: finishes yours, or starts new |
 | `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` / `hand-back <job> "<note>"` | Run a step yourself |
 | `faber watch <job>` / `say <job> "<message>"` / `share on\|off <job>` | Follow Faber's agent, tell it something, share your own conversation |
-| `faber start <project> "<task>"` | Start a job (`--pipeline`, `--base`, `--issue`) |
 | `faber verify <project> <branch> "<what it does>"` | Have a branch you pushed checked |
 | `faber list` / `status <job>` / `result <job>` | Follow jobs |
 | `faber wait <job>` | Wait until it ends |

@@ -9,16 +9,23 @@ Faber runs agents on its own servers. They work on the repository as it is on it
 push a branch; they never see this conversation or this computer. Use the `faber` MCP tools. Without
 them, use the `faber` command, which does the same things.
 
-## Finish what they started
+## Give work to Faber
 
-They have been working on their own and say "complete it with Faber" (or "let Faber finish"):
+Whether to start something new or finish what they began is not yours to decide: `delegate` looks at
+their clone and does it. Always pass `directory`, the absolute path of their clone.
 
-1. Commit their work (ask only if something looks like it should not be committed, such as secrets).
-2. `finish` with their clone and a brief from your conversation: the goal, what is done, what is
-   left, how to know it is done. The reviewer judges the whole change against the brief.
-3. Tell them the job id. Faber works on its own branch; theirs is not changed.
+- Work of theirs is committed: Faber finishes it, on a branch of its own. Theirs is not changed.
+- Nothing of theirs is there: a new job from the base branch.
+- Uncommitted changes: it refuses. Commit them (ask only if something should not be committed, such
+  as secrets) and call again.
 
-To have it only checked, with no changes by Faber, use `verify` instead.
+Whatever it did, tell them in its words (`said`) with the job id. Write `prompt` from your
+conversation: the goal, what is done, what is left, how to know it is done.
+
+Never set `fresh` unless they have said in so many words to leave their work out. If a call is
+refused, tell them why instead of working around it.
+
+To have it only checked, with no changes by Faber, use `verify` with the same `directory`.
 
 ## Rules
 
@@ -34,8 +41,8 @@ To have it only checked, with no changes by Faber, use `verify` instead.
 ## Delegate a task
 
 1. Find the project id with `projects`. Match it to this repository's remote.
-2. Make sure Faber can see what it needs: it starts from the default branch on the host. If the task
-   builds on local commits or another branch, ask before pushing, then pass `baseBranch`.
+2. Faber starts from the default branch on the host. Work they committed in the clone is picked up by
+   `delegate` itself (above). Pass `baseBranch` only if the task is meant to start from another branch.
 3. Write the `prompt` so that someone who has seen none of this conversation could do it: what to
    change, where, what must keep working, and how to know it is done.
 4. Pass `issue` when the task comes from one. Leave `pipeline` out unless the user wants a specific
