@@ -3,6 +3,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { FactoryApi } from './api';
+import { finishWork } from './finish';
 import { handBack, submitStage, takeStage } from './stage';
 import { waitForJob } from './wait';
 
@@ -37,6 +38,19 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
     },
     (args) => run(() => api.delegate(args)),
   );
+  if (local) {
+    server.tool(
+      'finish',
+      'Have Faber finish work the person started on their own ("complete it with Faber"). Commit their work in the clone first; this pushes it and starts a job that continues from it on a branch of Faber\'s own, then checks, reviews and opens a pull request. Returns the job id.',
+      {
+        project: z.string().describe('A project id from the "projects" tool.'),
+        directory: z.string().describe("The person's clone, with their work committed."),
+        brief: z.string().describe('From your conversation, self-contained: the goal, what is already done, what is left, and how to know it is done.'),
+        baseBranch: z.string().optional(),
+      },
+      (a) => run(() => finishWork(api, a.project, a.directory, a.brief, a.baseBranch)),
+    );
+  }
   server.tool('my_stage', 'The step of a job waiting for a person: what to do, instructions, earlier findings.', jobId, (a) => run(() => api.stage(a.jobId)));
   server.tool('release_stage', 'Give up the waiting step of a job, so someone else can take it.', jobId, (a) => run(() => api.release(a.jobId)));
   server.tool(

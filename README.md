@@ -70,6 +70,18 @@ faber followup <job> "also handle empty input"
 Faber works on the repository as it is on its host (GitHub), not on your files: push what you want it
 to see, and write each task so that it makes sense on its own.
 
+## Finish what you started
+
+Work as you always do. When you want Faber to take it from there, tell your agent *"complete it with
+Faber"*, or commit and run:
+
+```sh
+faber finish <project> "what is left to do"
+```
+
+Your commits are pushed and Faber continues from them on a branch of its own: yours is not changed.
+It then runs the checks and review and opens a pull request.
+
 ## Run steps yourself
 
 A pipeline step can be yours: you do it with your agent on your machine, and Faber does the rest.
@@ -113,6 +125,7 @@ sends its agent a message.
 | `faber setup [agent...]` | Connect your coding agents and install the skill |
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
+| `faber finish <project> "<what is left>"` | Have Faber finish work you committed |
 | `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` / `hand-back <job> "<note>"` | Run a step yourself |
 | `faber watch <job>` / `say <job> "<message>"` / `share on\|off <job>` | Follow Faber's agent, tell it something, share your own conversation |
 | `faber start <project> "<task>"` | Start a job (`--pipeline`, `--base`, `--issue`) |

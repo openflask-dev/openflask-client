@@ -1,6 +1,6 @@
 ---
 name: faber
-description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request. Use when the user asks to delegate, hand off or send a task to Faber, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
+description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request. Use when the user asks to delegate, hand off or send a task to Faber, to complete or finish with Faber work they started themselves, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
 ---
 
 # Working with Faber
@@ -8,6 +8,17 @@ description: Give work to the company's Faber, which runs remote agents on a rep
 Faber runs agents on its own servers. They work on the repository as it is on its host (GitHub) and
 push a branch; they never see this conversation or this computer. Use the `faber` MCP tools. Without
 them, use the `faber` command, which does the same things.
+
+## Finish what they started
+
+They have been working on their own and say "complete it with Faber" (or "let Faber finish"):
+
+1. Commit their work (ask only if something looks like it should not be committed, such as secrets).
+2. `finish` with their clone and a brief from your conversation: the goal, what is done, what is
+   left, how to know it is done. The reviewer judges the whole change against the brief.
+3. Tell them the job id. Faber works on its own branch; theirs is not changed.
+
+To have it only checked, with no changes by Faber, use `verify` instead.
 
 ## Rules
 

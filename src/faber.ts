@@ -12,6 +12,7 @@ import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
 import { handBack, stageNotes, submitStage, takeStage, type Stage } from './stage';
+import { finishWork } from './finish';
 import { dropMark, share } from './mark';
 import { reportCommand } from './report';
 import { watchJob } from './watch';
@@ -28,6 +29,8 @@ const USAGE = `usage:
   faber projects
   faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>]
                                     --mine plan,build: steps you run yourself
+  faber finish <project> "<what is left>" [--base <branch>]
+                                    have Faber finish the work you committed here
   faber take <job>                  take your step, in your clone
   faber stage <job>                 what your step asks for
   faber submit <job> "<summary>" [--outcome <o>] [--output <file>] [--keep-protected]
@@ -162,6 +165,15 @@ async function main(): Promise<void> {
       const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
       const r = (await api.delegate({ project, prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine })) as { jobId: string; pipeline: string };
       console.log(`started job ${r.jobId} on ${project} (${r.pipeline})\n  ${mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber status ${r.jobId}`}`);
+      return;
+    }
+    case 'finish': {
+      const { rest, flags } = options(args, ['base']);
+      const [project, ...words] = rest;
+      const brief = words.join(' ').trim();
+      if (!project || !brief) throw new Error('usage: faber finish <project> "<what is left>"');
+      const r = await finishWork(new RestApi(config.url, config.token), project, process.cwd(), brief, flags.base);
+      console.log(`Faber is finishing ${r.branch} as job ${r.jobId}\n  faber wait ${r.jobId}`);
       return;
     }
     case 'verify': {

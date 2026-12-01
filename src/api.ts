@@ -8,6 +8,8 @@ export interface DelegateInput {
   issue?: string;
   // A branch of your own to check.
   branch?: string;
+  // A branch of the caller's own to finish.
+  continue?: string;
   // The agent steps of the pipeline you run yourself.
   mine?: string[];
 }
