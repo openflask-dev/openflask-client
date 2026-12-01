@@ -70,6 +70,28 @@ faber followup <job> "also handle empty input"
 Faber works on the repository as it is on its host (GitHub), not on your files: push what you want it
 to see, and write each task so that it makes sense on its own.
 
+## Run steps yourself
+
+A pipeline step can be yours: you do it with your agent on your machine, and Faber does the rest.
+
+```
+You:    "Work on this through Faber, I'll build it."
+Agent:  starts the job, takes your step (switches your clone to the job's branch)
+        ... you work together ...
+You:    "Submit it."
+Faber:  checks and reviews exactly that commit; findings come back to you
+```
+
+In a terminal:
+
+```sh
+faber start web-app "Add a pricing page" --mine build     # or --pipeline planned --mine plan,build
+cd ~/code/web-app && faber take <job>                     # switches branch, writes .faber-run/
+git commit -am "Add the pricing page"
+faber submit <job> "added the pricing page"               # pushes and submits that commit
+faber wait <job>                                          # passed, or back to you with findings
+```
+
 ## Commands
 
 | Command | What it does |
@@ -78,6 +100,7 @@ to see, and write each task so that it makes sense on its own.
 | `faber setup [agent...]` | Connect your coding agents and install the skill |
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
+| `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` | Run a step yourself |
 | `faber start <project> "<task>"` | Start a job (`--pipeline`, `--base`, `--issue`) |
 | `faber verify <project> <branch> "<what it does>"` | Have a branch you pushed checked |
 | `faber list` / `status <job>` / `result <job>` | Follow jobs |

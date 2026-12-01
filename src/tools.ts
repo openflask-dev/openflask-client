@@ -3,6 +3,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { FactoryApi } from './api';
+import { submitStage, takeStage } from './stage';
 import { waitForJob } from './wait';
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -18,7 +19,8 @@ const run = async (fn: () => Promise<unknown>): Promise<ToolResult> => {
 
 const ISSUE_HELP = 'The issue this task comes from: a GitHub issue as "owner/repo#number", or a Linear issue id. Pass it whenever there is one, so the issue shows the progress and the result.';
 
-export function registerTools(server: McpServer, api: FactoryApi): void {
+// `local` adds what needs the person's clone: taking a step and handing it back.
+export function registerTools(server: McpServer, api: FactoryApi, local?: Parameters<typeof takeStage>[0]): void {
   const jobId = { jobId: z.string().describe('A job id. Any run of a task will do: it stands for the latest one.') };
   server.tool('projects', 'The repositories the factory can work on.', {}, () => run(() => api.projects()));
   server.tool('pipelines', 'The pipelines a job can run, and when to pick each.', {}, () => run(() => api.pipelines()));
@@ -31,9 +33,34 @@ export function registerTools(server: McpServer, api: FactoryApi): void {
       pipeline: z.string().optional().describe('A pipeline id from the "pipelines" tool. Leave out for the usual one.'),
       baseBranch: z.string().optional(),
       issue: z.string().optional().describe(ISSUE_HELP),
+      mine: z.array(z.string()).optional().describe('Agent steps of the pipeline the person runs themselves, with you, such as ["plan","build"]. Only when they ask to do those steps.'),
     },
     (args) => run(() => api.delegate(args)),
   );
+  server.tool('my_stage', 'The step of a job waiting for a person: what to do, instructions, earlier findings.', jobId, (a) => run(() => api.stage(a.jobId)));
+  server.tool('release_stage', 'Give up the waiting step of a job, so someone else can take it.', jobId, (a) => run(() => api.release(a.jobId)));
+  if (local) {
+    const where = { directory: z.string().describe("The absolute path of the person's clone of the job's repository.") };
+    server.tool(
+      'take_stage',
+      'Take the step of a job that is yours to do with the person: switches their clone to the job\'s branch and writes .faber-run/ there. Read .faber-run/STAGE.md next and follow it with them.',
+      { ...jobId, ...where },
+      (a) => run(() => takeStage(local, a.jobId, a.directory)),
+    );
+    server.tool(
+      'submit_stage',
+      'Hand the step back to Faber, ONLY when the person says it is done. For a step that commits: commit first; this pushes the branch and submits that commit. For a plan: give it as "output".',
+      {
+        ...jobId,
+        ...where,
+        summary: z.string().describe('One sentence: what was done.'),
+        outcome: z.string().optional().describe('One of the step\'s outcomes. Leave out for the usual one.'),
+        output: z.string().optional().describe('What a step that commits nothing produced, in full.'),
+        keepProtected: z.boolean().optional().describe('Keep a change to a protected path for a person to approve. Only when the person decides to.'),
+      },
+      (a) => run(() => submitStage(local, a.jobId, a.directory, a)),
+    );
+  }
   server.tool(
     'verify',
     'Have the factory check code that was written outside it: it runs the gate and a review on a pushed branch and changes nothing. Push first. Passing opens a pull request from the branch; otherwise the findings come back (use "wait", then "checkout" for them). After fixing and pushing, call "retry" with the job id to check again.',
@@ -51,7 +78,7 @@ export function registerTools(server: McpServer, api: FactoryApi): void {
   server.tool('result', 'The final result of a finished job. Use "checkout" to get the work onto this machine.', jobId, (a) => run(() => api.result(a.jobId)));
   server.tool(
     'wait',
-    'Wait up to 50 seconds for a job to end. If "done" is false it is still working: call again.',
+    'Wait up to 50 seconds for a job to end, or to need a person ("yourStep"). If neither, it is still working: call again.',
     { ...jobId, seconds: z.number().int().min(1).max(50).optional() },
     (a) => run(() => waitForJob(api, a.jobId, (a.seconds ?? 50) * 1000)),
   );

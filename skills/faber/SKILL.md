@@ -1,6 +1,6 @@
 ---
 name: faber
-description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request. Use when the user asks to delegate, hand off or send a task to Faber, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
+description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request. Use when the user asks to delegate, hand off or send a task to Faber, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
 ---
 
 # Working with Faber
@@ -30,6 +30,22 @@ them, use the `faber` command, which does the same things.
 4. Pass `issue` when the task comes from one. Leave `pipeline` out unless the user wants a specific
    one (`pipelines` lists them).
 5. Tell the user the job id.
+
+## Doing steps yourselves
+
+When the user wants to work on a task through Faber ("I'll build it", "I want to plan and build"),
+you and they run those steps here, and Faber runs the rest (always the checks and the review).
+
+1. `delegate` with `mine` set to just the steps they named, e.g. `["build"]` or `["plan","build"]`.
+   The usual pipeline has only a build step; for a plan step use the `planned` pipeline.
+2. `take_stage` with their clone's path. Read `.faber-run/STAGE.md` and follow it with them.
+3. Work as you normally would together. **Submit only when they say the step is done.** For code,
+   commit first. For a plan, pass the plan as `output`.
+4. `wait`. When it returns `yourStep`, the job is back with them: tell them why (`reason`, findings
+   in `.faber-run/` after `take_stage` again), and fix it together.
+5. A protected path coming back is their decision: remove the change, or submit with
+   `keepProtected` only if they say so. If they want to stop doing it themselves, `release_stage`
+   or ask whether to stop the job.
 
 ## Follow it
 

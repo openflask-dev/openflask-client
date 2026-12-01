@@ -8,6 +8,8 @@ export interface DelegateInput {
   issue?: string;
   // A branch of your own to check.
   branch?: string;
+  // The agent steps of the pipeline you run yourself.
+  mine?: string[];
 }
 
 export interface FactoryApi {
@@ -27,6 +29,9 @@ export interface FactoryApi {
   retry(jobId: string): Promise<unknown>;
   // The files a job produced; with a path, that file's content.
   artifacts(jobId: string, path?: string): Promise<unknown>;
+  // The step of a job waiting for a person, and giving it up.
+  stage(jobId: string): Promise<unknown>;
+  release(jobId: string): Promise<unknown>;
 }
 
 export class ApiError extends Error {
@@ -97,6 +102,11 @@ export class RestApi implements FactoryApi {
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
   followUp = (jobId: string, message: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
   mergePlan = async (jobId: string) => withConfirmLink((await this.call('GET', `/jobs/${encodeURIComponent(jobId)}/merge`)) as { jobId: string; blockers: string[] }, this.url);
+  stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
+  release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);
+  // Taking and handing back a step need your clone, so only this client does them.
+  take = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/take`);
+  submit = (jobId: string, body: { outcome: string; summary: string; sha?: string; output?: string; keepProtected?: boolean }) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/submit`, body);
   retry = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/retry`);
   artifacts = (jobId: string, path?: string) =>
     this.call('GET', `/jobs/${encodeURIComponent(jobId)}/artifacts${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`);

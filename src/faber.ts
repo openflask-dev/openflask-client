@@ -3,6 +3,7 @@
 // a token. `faber mcp` serves the same operations to any MCP-capable agent over stdio.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { RestApi } from './api';
@@ -10,6 +11,7 @@ import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
+import { stageNotes, submitStage, takeStage, type Stage } from './stage';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
@@ -20,7 +22,12 @@ const USAGE = `usage:
   faber setup [agent...]            connect your coding agents (opencode, claude, codex, cursor)
   faber doctor [--json]             what is set up and what is missing
   faber projects
-  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>]
+  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>]
+                                    --mine plan,build: steps you run yourself
+  faber take <job>                  take your step, in your clone
+  faber stage <job>                 what your step asks for
+  faber submit <job> "<summary>" [--outcome <o>] [--output <file>] [--keep-protected]
+  faber release <job>               give your step up
   faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
                                     check a branch you pushed; "retry" checks it again
   faber list | status <job> | result <job> | retry <job> | cancel <job>
@@ -139,12 +146,13 @@ async function main(): Promise<void> {
       for (const p of (await api.projects()) as Array<{ id: string; name: string }>) console.log(`${p.id.padEnd(24)} ${p.name}`);
       return;
     case 'start': {
-      const { rest, flags } = options(args, ['pipeline', 'base', 'issue']);
+      const { rest, flags } = options(args, ['pipeline', 'base', 'issue', 'mine']);
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
       if (!project || !prompt) throw new Error('usage: faber start <project> "<task>"');
-      const r = (await api.delegate({ project, prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue })) as { jobId: string; pipeline: string };
-      console.log(`started job ${r.jobId} on ${project} (${r.pipeline})\n  faber status ${r.jobId}`);
+      const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
+      const r = (await api.delegate({ project, prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine })) as { jobId: string; pipeline: string };
+      console.log(`started job ${r.jobId} on ${project} (${r.pipeline})\n  ${mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber status ${r.jobId}`}`);
       return;
     }
     case 'verify': {
@@ -172,6 +180,10 @@ async function main(): Promise<void> {
       return;
     case 'wait': {
       const r = await waitForJob(api, job(), 24 * 3600_000, 5000, (phase) => console.error(`  ${phase}`));
+      if (r.yourStep) {
+        console.log(`${r.jobId}  your step: ${r.yourStep}${r.reason ? `\n${r.reason}` : ''}\n  faber take ${r.jobId}`);
+        return;
+      }
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
       if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
       return;
@@ -237,6 +249,31 @@ async function main(): Promise<void> {
       } else throw new Error('usage: faber automations [pause <id>]');
       return;
     }
+    case 'take': {
+      const t = await takeStage(new RestApi(config.url, config.token), job(), process.cwd());
+      console.log(`your step: ${t.node} on ${t.branch}${t.reason ? `\n${t.reason}` : ''}\nread ${t.read}`);
+      for (const note of t.notes) console.log(`note: ${note}`);
+      return;
+    }
+    case 'stage': {
+      const stage = (await api.stage(job())) as Stage;
+      console.log(`${stage.holder ? `with ${stage.holder.name}` : 'released'}\n\n${stageNotes(stage)}`);
+      return;
+    }
+    case 'submit': {
+      const keep = args.includes('--keep-protected');
+      const { rest, flags } = options(args.filter((a) => a !== '--keep-protected'), ['outcome', 'output']);
+      const summary = rest.slice(1).join(' ').trim();
+      if (!summary) throw new Error('usage: faber submit <job> "<what you did>"');
+      const output = flags.output ? readFileSync(flags.output, 'utf8') : undefined;
+      const r = await submitStage(new RestApi(config.url, config.token), job(), process.cwd(), { summary, outcome: flags.outcome, output, keepProtected: keep });
+      console.log(`submitted ${r.submitted}${r.sha ? ` at ${r.sha.slice(0, 7)}` : ''}\n  faber wait ${job()}`);
+      return;
+    }
+    case 'release':
+      await api.release(job());
+      console.log(`released the step of job ${job()}`);
+      return;
     case 'artifacts': {
       const out = await api.artifacts(job(), args[1]);
       if (Array.isArray(out)) for (const f of out) console.log(f);
@@ -245,7 +282,7 @@ async function main(): Promise<void> {
     }
     case 'mcp': {
       const server = new McpServer({ name: 'faber', version: '0.1.0' });
-      registerTools(server, api);
+      registerTools(server, api, api as RestApi);
       await server.connect(new StdioServerTransport());
       return;
     }
