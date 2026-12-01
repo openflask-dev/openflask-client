@@ -27,7 +27,7 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
   server.tool('pipelines', 'The pipelines a job can run, and when to pick each.', {}, () => run(() => api.pipelines()));
   server.tool(
     'delegate',
-    'Start a factory job: remote agents work on a repository and push a branch (never merged). Returns the job id.',
+    'Start a factory job from the base branch: remote agents work on a repository and push a branch (never merged). It does not include anything from the person\'s clone: when they have already started the work ("complete it with Faber"), use "finish" instead. Returns the job id.',
     {
       project: z.string().describe('A project id from the "projects" tool.'),
       prompt: z.string().describe('What to build or change, self-contained, and how to know it is done.'),
