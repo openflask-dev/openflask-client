@@ -25,9 +25,8 @@ export interface FactoryApi {
   stop(jobId: string): Promise<unknown>;
   checkout(jobId: string): Promise<unknown>;
   followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
-  // Whether a job's pull request can be merged, with the link where the person confirms. No client
-  // can merge by itself.
-  mergePlan(jobId: string): Promise<unknown>;
+  // Merges the job's pull request: asking is the decision, nothing asks again.
+  merge(jobId: string): Promise<unknown>;
   retry(jobId: string): Promise<unknown>;
   // The files a job produced; with a path, that file's content.
   artifacts(jobId: string, path?: string): Promise<unknown>;
@@ -48,11 +47,6 @@ export class ApiError extends Error {
     super(message);
   }
 }
-
-// Where the person confirms a merge: the dashboard, which asks for their sign-in. Only offered when
-// nothing stands in the way.
-export const withConfirmLink = <T extends { jobId: string; blockers: string[] }>(plan: T, base: string): T & { confirmUrl?: string } =>
-  plan.blockers.length ? plan : { ...plan, confirmUrl: `${base.replace(/\/+$/, '')}/?merge=${encodeURIComponent(plan.jobId)}` };
 
 export class RestApi implements FactoryApi {
   constructor(
@@ -107,7 +101,7 @@ export class RestApi implements FactoryApi {
   checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
   followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
-  mergePlan = async (jobId: string) => withConfirmLink((await this.call('GET', `/jobs/${encodeURIComponent(jobId)}/merge`)) as { jobId: string; blockers: string[] }, this.url);
+  merge = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`);
   stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
   release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);
   // Taking and handing back a step need your clone, so only this client does them.

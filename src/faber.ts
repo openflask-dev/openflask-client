@@ -48,7 +48,7 @@ const USAGE = `usage:
   faber followup <job> "<message>" [--mine <steps>]
                                     more work on the same branch and PR
   faber stop <job>                  end the run, keep the work
-  faber merge <job>                 check its pull request and get the link to confirm the merge
+  faber merge <job>                 merge its pull request (resolving conflicts); asking is the decision
   faber artifacts <job> [path]
   faber schedules                 work on a timetable that you can see
   faber schedules pause <id>      stop it; run and resume are done in the dashboard
@@ -223,12 +223,8 @@ async function main(): Promise<void> {
       return;
     }
     case 'merge': {
-      const plan = (await api.mergePlan(job())) as unknown as { title: string; prUrl: string; method: string; checks: Array<{ name: string; state: string }>; blockers: string[]; confirmUrl?: string };
-      console.log(`${plan.title}\n${plan.prUrl}\nmethod: ${plan.method}`);
-      console.log(plan.checks.length ? plan.checks.map((c) => `  ${c.name}: ${c.state}`).join('\n') : '  no CI checks');
-      if (!plan.confirmUrl) throw new Error(`cannot be merged: ${plan.blockers.join('; ')}`);
-      if ((plan as { how?: string }).how === 'update-branch') console.log('\nThe base has moved: confirming first updates the branch; confirm again once its checks pass.');
-      console.log(`\nNot merged yet. Open this and confirm:\n  ${plan.confirmUrl}`);
+      const r = (await api.merge(job())) as { jobId: string };
+      console.log(`merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  faber wait ${r.jobId}`);
       return;
     }
     case 'stop':

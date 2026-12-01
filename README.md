@@ -139,7 +139,7 @@ sends its agent a message.
 | `faber followup <job> "<message>"` | More work on the same branch and pull request |
 | `faber stop <job>` / `retry <job>` / `cancel <job>` | End and keep the work, run again, cancel |
 | `faber schedules` / `schedules pause <id>` | Work on a timetable: list it, or stop one (run and resume in the dashboard) |
-| `faber merge <job>` | Check the pull request and get the link where you confirm the merge |
+| `faber merge <job>` | Merge the job's pull request: asking is the decision, conflicts are resolved by an agent |
 | `faber mcp` | The MCP server your agent runs |
 
 What you may do follows your role on each repository, and your company can switch some actions off.
