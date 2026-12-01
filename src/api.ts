@@ -32,6 +32,10 @@ export interface FactoryApi {
   // The step of a job waiting for a person, and giving it up.
   stage(jobId: string): Promise<unknown>;
   release(jobId: string): Promise<unknown>;
+  // Has Faber run the waiting step instead.
+  handToFaber(jobId: string, note?: string): Promise<unknown>;
+  // A message into the agent Faber is running now.
+  sendMessage(jobId: string, text: string): Promise<unknown>;
 }
 
 export class ApiError extends Error {
@@ -54,7 +58,7 @@ export class RestApi implements FactoryApi {
     private readonly token?: string,
   ) {}
 
-  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
+  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, timeoutMs = 60_000): Promise<unknown> {
     if (!this.url) throw new ApiError('not signed in: run "faber login <your company\'s Faber address>"', 0);
     let res: Response;
     try {
@@ -68,7 +72,7 @@ export class RestApi implements FactoryApi {
         body: body ? JSON.stringify(body) : undefined,
         // A redirect would send the token somewhere else.
         redirect: 'error',
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
       throw new ApiError(`cannot reach the factory at ${this.url}: ${(e as Error).message}`, 0);
@@ -105,7 +109,13 @@ export class RestApi implements FactoryApi {
   stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
   release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);
   // Taking and handing back a step need your clone, so only this client does them.
-  take = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/take`);
+  // Taking over a running step waits for its agent to stop and its work to be saved.
+  take = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/take`, undefined, 150_000);
+  // A message waits for the agent to take it in.
+  sendMessage = (jobId: string, text: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/message`, { text }, 90_000);
+  conversation = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/conversation`);
+  progress = (jobId: string, report: unknown) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/progress`, report, 5000);
+  handToFaber = (jobId: string, note?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/hand-to-faber`, { note: note ?? '' });
   submit = (jobId: string, body: { outcome: string; summary: string; sha?: string; output?: string; keepProtected?: boolean }) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/submit`, body);
   retry = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/retry`);
   artifacts = (jobId: string, path?: string) =>

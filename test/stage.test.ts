@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { submitStage, takeStage, type Stage } from '../src/stage';
+import { handBack, submitStage, takeStage, type Stage } from '../src/stage';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -95,3 +95,37 @@ test('nothing is claimed or changed for the wrong clone, unsaved work, or a name
   }
   assert.ok(!existsSync(join(dir, 'escape.txt')));
 });
+
+test('a running step is taken over only into a clean clone; handing back pushes what is committed', async () => {
+  const { mine, remote } = clones();
+  const current = stage();
+  const calls: string[] = [];
+  let waiting = false;
+  const api = {
+    stage: async () => {
+      if (!waiting) throw Object.assign(new Error('no step of this job is waiting for a person'), { status: 409 });
+      return { ...current };
+    },
+    checkout: async () => ({ repo: 'acme/app', branch: current.branch }),
+    take: async () => (calls.push('take'), (waiting = true), (current.holder = { id: 'u', name: 'Dev' })),
+    submit: async () => ({}),
+    handToFaber: async (_id: string, note: string) => calls.push(`hand ${note}`),
+  } as unknown as Parameters<typeof takeStage>[0];
+
+  writeFileSync(join(mine, 'unsaved.txt'), 'x');
+  await assert.rejects(takeStage(api, 'abcd1234', mine), /commit or stash/);
+  // Faber's agent was not stopped for nothing.
+  assert.deepEqual(calls, []);
+  execFileSync('git', ['clean', '-qfd'], { cwd: mine });
+  await takeStage(api, 'abcd1234', mine);
+  assert.deepEqual(calls, ['take']);
+
+  writeFileSync(join(mine, 'half.txt'), 'x');
+  await assert.rejects(handBack(api, 'abcd1234', mine, 'finish it'), /commit your changes first/);
+  git(mine, 'add', '-A');
+  git(mine, 'commit', '-q', '-m', 'half done');
+  assert.deepEqual(await handBack(api, 'abcd1234', mine, 'finish it'), { handed: 'build', pushed: true });
+  assert.equal(git(remote, 'rev-parse', 'refs/heads/faber/abcd1234-add-it'), git(mine, 'rev-parse', 'HEAD'));
+  assert.deepEqual(calls, ['take', 'hand finish it']);
+});
+

@@ -3,7 +3,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { FactoryApi } from './api';
-import { submitStage, takeStage } from './stage';
+import { handBack, submitStage, takeStage } from './stage';
 import { waitForJob } from './wait';
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -39,11 +39,23 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
   );
   server.tool('my_stage', 'The step of a job waiting for a person: what to do, instructions, earlier findings.', jobId, (a) => run(() => api.stage(a.jobId)));
   server.tool('release_stage', 'Give up the waiting step of a job, so someone else can take it.', jobId, (a) => run(() => api.release(a.jobId)));
+  server.tool(
+    'send_message',
+    'Send a message into the agent Faber is running on a job now, only what the person asks you to say. Not for review steps.',
+    { ...jobId, text: z.string() },
+    (a) => run(() => api.sendMessage(a.jobId, a.text)),
+  );
+  server.tool(
+    'hand_to_faber',
+    'Have Faber do the waiting step instead, only when the person asks. With "directory", what is committed there on the job\'s branch is pushed first.',
+    { ...jobId, note: z.string().optional().describe('What Faber should do, such as which findings to fix.'), directory: z.string().optional().describe("The person's clone, when they have commits there.") },
+    (a) => run(() => (local ? handBack(local, a.jobId, a.directory, a.note ?? '') : api.handToFaber(a.jobId, a.note))),
+  );
   if (local) {
     const where = { directory: z.string().describe("The absolute path of the person's clone of the job's repository.") };
     server.tool(
       'take_stage',
-      'Take the step of a job that is yours to do with the person: switches their clone to the job\'s branch and writes .faber-run/ there. Read .faber-run/STAGE.md next and follow it with them.',
+      'Take a step of a job to do with the person, either one waiting for them or one Faber is running now (it is stopped, its work kept): switches their clone to the job\'s branch and writes .faber-run/ there. Read .faber-run/STAGE.md next and follow it with them.',
       { ...jobId, ...where },
       (a) => run(() => takeStage(local, a.jobId, a.directory)),
     );

@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { dirname, join, resolve } from 'node:path';
 import type { RestApi } from './api';
 import { remoteRepo } from './checkout';
+import { dropMark, readMark, writeMark } from './mark';
 
 export const CONTEXT_DIR = '.faber-run';
 
@@ -26,7 +27,7 @@ export interface Stage {
   files: Array<{ path: string; content: string }>;
 }
 
-type StageApi = Pick<RestApi, 'stage' | 'take' | 'submit'>;
+type StageApi = Pick<RestApi, 'stage' | 'take' | 'submit' | 'checkout' | 'handToFaber'>;
 
 const git = (cwd: string, ...args: string[]): string => {
   try {
@@ -46,7 +47,7 @@ const tryGit = (cwd: string, ...args: string[]): string | null => {
 
 // The clone's top folder, after checking it is a clone of the job's repository and that what the
 // server names is safe to give to git.
-function clone(directory: string, stage: Stage): string {
+function clone(directory: string, stage: Pick<Stage, 'repo' | 'branch' | 'baseBranch'>): string {
   if (!/^(?:faber|factory)\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(stage.branch)) throw new Error(`unexpected branch name "${stage.branch}"`);
   if (!/^[A-Za-z0-9_][A-Za-z0-9._\/-]*$/.test(stage.baseBranch)) throw new Error(`unexpected branch name "${stage.baseBranch}"`);
   const top = tryGit(resolve(directory), 'rev-parse', '--show-toplevel');
@@ -122,16 +123,27 @@ export interface Taken {
 }
 
 export async function takeStage(api: StageApi, jobId: string, directory: string): Promise<Taken> {
-  let stage = (await api.stage(jobId)) as Stage;
-  // Check the clone before claiming anything.
-  clone(directory, stage);
-  if (!stage.holder) {
+  let stage = (await api.stage(jobId).catch((e: { status?: number }) => {
+    // Nothing waits: Faber is running the job, and the step may be taken from it.
+    if (e.status === 409) return null;
+    throw e;
+  })) as Stage | null;
+  // Check the clone before claiming, or stopping, anything.
+  if (!stage) {
+    const where = (await api.checkout(jobId)) as { repo: string | null; branch: string };
+    const top = clone(directory, { ...where, baseBranch: 'main' });
+    if (dirty(top)) throw new Error('commit or stash your changes first: taking the step switches branches');
+  } else clone(directory, stage);
+  if (!stage?.holder) {
     await api.take(jobId);
     stage = (await api.stage(jobId)) as Stage;
   }
   const top = clone(directory, stage);
   const notes = switchTo(top, stage);
+  const before = readMark(top);
   writeContext(top, stage);
+  // The agent hooks report from a checkout with this note. Sharing is off until the person turns it on.
+  writeMark(top, { jobId, node: stage.node, baseBranch: stage.baseBranch, share: before?.jobId === jobId && before.share });
   return { node: stage.node, branch: stage.branch, directory: top, read: join(top, CONTEXT_DIR, 'STAGE.md'), ...(stage.reason ? { reason: stage.reason } : {}), outcomes: stage.outcomes, notes };
 }
 
@@ -158,5 +170,26 @@ export async function submitStage(api: StageApi, jobId: string, directory: strin
     git(top, 'push', '--force-with-lease', 'origin', `HEAD:refs/heads/${stage.branch}`);
   }
   await api.submit(jobId, { outcome, summary: options.summary, ...(sha ? { sha } : {}), ...(options.output ? { output: options.output } : {}), ...(options.keepProtected ? { keepProtected: true } : {}) });
+  dropMark(directory, jobId);
   return { submitted: stage.node, ...(sha ? { sha } : {}) };
 }
+
+// Has Faber carry on instead. What is committed here on the job's branch goes with it.
+export async function handBack(api: StageApi, jobId: string, directory: string | undefined, note: string): Promise<{ handed: string; pushed: boolean }> {
+  const stage = (await api.stage(jobId)) as Stage;
+  let pushed = false;
+  const top = directory && stage.commits ? tryGit(resolve(directory), 'rev-parse', '--show-toplevel') : null;
+  if (top && tryGit(top, 'branch', '--show-current') === stage.branch) {
+    clone(top, stage);
+    const left = dirty(top);
+    if (left) throw new Error(`commit your changes first, or Faber will not have them:\n${left}`);
+    if (tryGit(top, 'rev-parse', 'HEAD') !== tryGit(top, 'rev-parse', `origin/${stage.baseBranch}`)) {
+      git(top, 'push', '--force-with-lease', 'origin', `HEAD:refs/heads/${stage.branch}`);
+      pushed = true;
+    }
+  }
+  await api.handToFaber(jobId, note);
+  if (directory) dropMark(directory, jobId);
+  return { handed: stage.node, pushed };
+}
+

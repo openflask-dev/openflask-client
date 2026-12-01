@@ -11,7 +11,10 @@ import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
-import { stageNotes, submitStage, takeStage, type Stage } from './stage';
+import { handBack, stageNotes, submitStage, takeStage, type Stage } from './stage';
+import { dropMark, share } from './mark';
+import { reportCommand } from './report';
+import { watchJob } from './watch';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
@@ -19,7 +22,8 @@ const USAGE = `usage:
   faber login [url]                 sign in through your browser
   faber login <url> --token         use a token made in the dashboard instead (CI, no browser)
   faber logout | whoami
-  faber setup [agent...]            connect your coding agents (opencode, claude, codex, cursor)
+  faber setup [agent...] [--no-hooks]
+                                    connect your coding agents (opencode, claude, codex, cursor)
   faber doctor [--json]             what is set up and what is missing
   faber projects
   faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>]
@@ -28,6 +32,10 @@ const USAGE = `usage:
   faber stage <job>                 what your step asks for
   faber submit <job> "<summary>" [--outcome <o>] [--output <file>] [--keep-protected]
   faber release <job>               give your step up
+  faber share on|off <job>          also send your conversation while you hold a step (off at first)
+  faber watch <job>                 follow what Faber's agent says and does
+  faber say <job> "<message>"       send a message to the agent Faber is running
+  faber hand-back <job> "<note>"    have Faber carry on instead, with what you committed
   faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
                                     check a branch you pushed; "retry" checks it again
   faber list | status <job> | result <job> | retry <job> | cancel <job>
@@ -119,7 +127,7 @@ async function main(): Promise<void> {
       return;
     }
     case 'setup': {
-      const results = setup(args);
+      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { hooks: !args.includes('--no-hooks') });
       if (!results.length) console.log('no coding agent found; name one: faber setup opencode|claude|codex|cursor');
       for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
       if (results.length) console.log('\nRestart the agent to see the Faber tools.');
@@ -270,10 +278,37 @@ async function main(): Promise<void> {
       console.log(`submitted ${r.submitted}${r.sha ? ` at ${r.sha.slice(0, 7)}` : ''}\n  faber wait ${job()}`);
       return;
     }
+    case 'hand-back': {
+      const r = await handBack(new RestApi(config.url, config.token), job(), process.cwd(), args.slice(1).join(' ').trim());
+      console.log(`Faber now runs ${r.handed}${r.pushed ? ', from what you pushed' : ''}\n  faber wait ${job()}`);
+      return;
+    }
     case 'release':
       await api.release(job());
+      dropMark(process.cwd(), job());
       console.log(`released the step of job ${job()}`);
       return;
+    case 'report':
+      // What an agent's hooks run: it prints nothing and always succeeds.
+      await reportCommand(args.includes('--send'), () => new RestApi(config.url, config.token));
+      return;
+    case 'share': {
+      const [state, jobId] = args;
+      if (!['on', 'off'].includes(state) || !jobId) throw new Error('usage: faber share on|off <job>');
+      share(process.cwd(), jobId, state === 'on');
+      console.log(state === 'on' ? `from here on, your prompts and your agent's replies are sent to job ${jobId} and shown to others with access` : 'your conversation is no longer sent');
+      return;
+    }
+    case 'watch':
+      await watchJob(new RestApi(config.url, config.token), job(), (line) => console.log(line));
+      return;
+    case 'say': {
+      const text = args.slice(1).join(' ').trim();
+      if (!text) throw new Error('usage: faber say <job> "<message>"');
+      const sent = (await api.sendMessage(job(), text)) as { node: string; delivered: boolean };
+      console.log(sent.delivered ? `the "${sent.node}" agent has your message` : `sent: it reaches the "${sent.node}" agent at its next step, if it takes one`);
+      return;
+    }
     case 'artifacts': {
       const out = await api.artifacts(job(), args[1]);
       if (Array.isArray(out)) for (const f of out) console.log(f);

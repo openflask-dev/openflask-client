@@ -47,6 +47,24 @@ you and they run those steps here, and Faber runs the rest (always the checks an
    `keepProtected` only if they say so. If they want to stop doing it themselves, `release_stage`
    or ask whether to stop the job.
 
+## Move work between you and Faber
+
+- The user wants to finish a job Faber is running: `take_stage`. Faber's agent is stopped, what it
+  did is on the branch. Only steps the pipeline lets a person run can be taken, while they run.
+- The user wants Faber to do the next round (fix findings, say): commit, then `hand_to_faber` with
+  their clone's path and a note of what to do.
+
+## While a step is theirs
+
+Agent hooks send Faber what you are doing (tool and file names), the changed files and the commits.
+Prompts and replies are sent only after the person runs `faber share on <job>` themselves: never run
+it for them.
+
+## While Faber works
+
+The person can follow with `faber watch <job>` in their terminal. When they want to correct or add
+something for Faber's agent, use `send_message` with their words. Review steps take no messages.
+
 ## Follow it
 
 - `wait` returns after at most 50 seconds. While `done` is false the job is still working: call it

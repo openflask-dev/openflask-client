@@ -92,6 +92,17 @@ faber submit <job> "added the pricing page"               # pushes and submits t
 faber wait <job>                                          # passed, or back to you with findings
 ```
 
+Work moves both ways: `faber take <job>` also takes over a step Faber is running (its agent stops
+and its work stays on the branch), and `faber hand-back <job> "fix the findings"` has Faber do the
+next round from what you committed.
+
+While you hold a step, `faber setup`'s hooks show your team what you are doing: tool and file names,
+changed files and commits, never file contents, command output or prompts. `faber share on <job>`
+also sends your prompts and your agent's replies. `faber setup --no-hooks` installs none.
+
+While Faber works, `faber watch <job>` follows it in your terminal and `faber say <job> "<message>"`
+sends its agent a message.
+
 ## Commands
 
 | Command | What it does |
@@ -100,7 +111,8 @@ faber wait <job>                                          # passed, or back to y
 | `faber setup [agent...]` | Connect your coding agents and install the skill |
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
-| `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` | Run a step yourself |
+| `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` / `hand-back <job> "<note>"` | Run a step yourself |
+| `faber watch <job>` / `say <job> "<message>"` / `share on\|off <job>` | Follow Faber's agent, tell it something, share your own conversation |
 | `faber start <project> "<task>"` | Start a job (`--pipeline`, `--base`, `--issue`) |
 | `faber verify <project> <branch> "<what it does>"` | Have a branch you pushed checked |
 | `faber list` / `status <job>` / `result <job>` | Follow jobs |
