@@ -54,6 +54,11 @@ you and they run those steps here, and Faber runs the rest (always the checks an
 - The user wants Faber to do the next round (fix findings, say): commit, then `hand_to_faber` with
   their clone's path and a note of what to do.
 
+## Follow-ups they run themselves
+
+"I'll fix that myself, through Faber": `followup` with `mine: ["build"]`, then take the new job.
+When a step you take already has changes on the branch, tell them to look before running them.
+
 ## While a step is theirs
 
 Agent hooks send Faber what you are doing (tool and file names), the changed files and the commits.

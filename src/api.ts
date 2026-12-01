@@ -22,7 +22,7 @@ export interface FactoryApi {
   cancel(jobId: string): Promise<unknown>;
   stop(jobId: string): Promise<unknown>;
   checkout(jobId: string): Promise<unknown>;
-  followUp(jobId: string, message: string): Promise<unknown>;
+  followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
   // Whether a job's pull request can be merged, with the link where the person confirms. No client
   // can merge by itself.
   mergePlan(jobId: string): Promise<unknown>;
@@ -104,7 +104,7 @@ export class RestApi implements FactoryApi {
   cancel = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/cancel`);
   checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
-  followUp = (jobId: string, message: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
+  followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
   mergePlan = async (jobId: string) => withConfirmLink((await this.call('GET', `/jobs/${encodeURIComponent(jobId)}/merge`)) as { jobId: string; blockers: string[] }, this.url);
   stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
   release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);

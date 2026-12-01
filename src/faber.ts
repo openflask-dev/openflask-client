@@ -41,7 +41,8 @@ const USAGE = `usage:
   faber list | status <job> | result <job> | retry <job> | cancel <job>
   faber wait <job>                  wait until it ends
   faber checkout <job> [--print]    get its branch into the clone you are in
-  faber followup <job> "<message>"  more work on the same branch and PR
+  faber followup <job> "<message>" [--mine <steps>]
+                                    more work on the same branch and PR
   faber stop <job>                  end the run, keep the work
   faber merge <job>                 check its pull request and get the link to confirm the merge
   faber artifacts <job> [path]
@@ -208,10 +209,12 @@ async function main(): Promise<void> {
       return;
     }
     case 'followup': {
-      const message = args.slice(1).join(' ').trim();
+      const { rest, flags } = options(args.slice(1), ['mine']);
+      const message = rest.join(' ').trim();
       if (!message) throw new Error('usage: faber followup <job> "<message>"');
-      const r = (await api.followUp(job(), message)) as { jobId: string };
-      console.log(`follow-up queued as job ${r.jobId}\n  faber status ${r.jobId}`);
+      const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
+      const r = (await api.followUp(job(), message, mine)) as { jobId: string };
+      console.log(`follow-up queued as job ${r.jobId}\n  ${mine?.length ? `faber wait ${r.jobId}, then faber take ${r.jobId}` : `faber status ${r.jobId}`}`);
       return;
     }
     case 'merge': {

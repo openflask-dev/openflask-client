@@ -100,6 +100,8 @@ While you hold a step, `faber setup`'s hooks show your team what you are doing: 
 changed files and commits, never file contents, command output or prompts. `faber share on <job>`
 also sends your prompts and your agent's replies. `faber setup --no-hooks` installs none.
 
+A follow-up can be yours too: `faber followup <job> "<message>" --mine build`.
+
 While Faber works, `faber watch <job>` follows it in your terminal and `faber say <job> "<message>"`
 sends its agent a message.
 

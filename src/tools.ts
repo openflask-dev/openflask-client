@@ -110,8 +110,8 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
   server.tool(
     'followup',
     'Ask for more or different work on a job, keeping what it has done: it runs on the same branch and pull request, after the current run if one is going. Returns the new job id.',
-    { ...jobId, message: z.string().describe('What to change or fix, self-contained.') },
-    (a) => run(() => api.followUp(a.jobId, a.message)),
+    { ...jobId, message: z.string().describe('What to change or fix, self-contained.'), mine: z.array(z.string()).optional().describe('Steps the person runs themselves, with you, such as ["build"]. Only when they ask to.') },
+    (a) => run(() => api.followUp(a.jobId, a.message, a.mine)),
   );
   server.tool('stop', 'Pause a running job: its work is kept on its branch. To carry on from there use "retry" (same request) or "followup" (with new instructions).', jobId, (a) => run(() => api.stop(a.jobId)));
   server.tool('retry', 'Run a job again with the same request. A stopped job is resumed from its kept work, on the same branch; any other finished job starts over from the base branch.', jobId, (a) => run(() => api.retry(a.jobId)));

@@ -140,6 +140,10 @@ export async function takeStage(api: StageApi, jobId: string, directory: string)
   }
   const top = clone(directory, stage);
   const notes = switchTo(top, stage);
+  // What is on the branch was written by an agent or by someone else, and runs with your access.
+  if (tryGit(top, 'rev-parse', 'HEAD') !== tryGit(top, 'rev-parse', `origin/${stage.baseBranch}`)) {
+    notes.push(`this branch already has changes: look at them (git log -p origin/${stage.baseBranch}..) before you run them on your machine`);
+  }
   const before = readMark(top);
   writeContext(top, stage);
   // The agent hooks report from a checkout with this note. Sharing is off until the person turns it on.

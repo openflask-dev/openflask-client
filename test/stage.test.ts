@@ -117,8 +117,8 @@ test('a running step is taken over only into a clean clone; handing back pushes 
   // Faber's agent was not stopped for nothing.
   assert.deepEqual(calls, []);
   execFileSync('git', ['clean', '-qfd'], { cwd: mine });
-  await takeStage(api, 'abcd1234', mine);
-  assert.deepEqual(calls, ['take']);
+  const fresh = await takeStage(api, 'abcd1234', mine);
+  assert.deepEqual([calls, fresh.notes], [['take'], []]);
 
   writeFileSync(join(mine, 'half.txt'), 'x');
   await assert.rejects(handBack(api, 'abcd1234', mine, 'finish it'), /commit your changes first/);
@@ -127,5 +127,8 @@ test('a running step is taken over only into a clean clone; handing back pushes 
   assert.deepEqual(await handBack(api, 'abcd1234', mine, 'finish it'), { handed: 'build', pushed: true });
   assert.equal(git(remote, 'rev-parse', 'refs/heads/faber/abcd1234-add-it'), git(mine, 'rev-parse', 'HEAD'));
   assert.deepEqual(calls, ['take', 'hand finish it']);
+  // Taking a branch that already holds work says to look before running it.
+  git(mine, 'switch', '-q', 'main');
+  assert.match((await takeStage(api, 'abcd1234', mine)).notes.join(), /look at them/);
 });
 
