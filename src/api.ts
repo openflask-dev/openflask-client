@@ -24,6 +24,8 @@ export interface FactoryApi {
   cancel(jobId: string): Promise<unknown>;
   stop(jobId: string): Promise<unknown>;
   checkout(jobId: string): Promise<unknown>;
+  // The task the job belongs to: its state, its pull request, every run and what can be done next.
+  task(jobId: string): Promise<unknown>;
   followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
   // Merges the job's pull request: asking is the decision, nothing asks again.
   merge(jobId: string, how?: string): Promise<unknown>;
@@ -99,6 +101,7 @@ export class RestApi implements FactoryApi {
   result = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/result`);
   cancel = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/cancel`);
   checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
+  task = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/task`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
   followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
   merge = (jobId: string, how?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});
