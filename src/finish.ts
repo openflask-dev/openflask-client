@@ -79,7 +79,11 @@ type GiveApi = Pick<RestApi, 'delegate' | 'projects'>;
 
 export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> {
   if (!given.prompt.trim()) throw new Error('say what is wanted');
-  const clone = inspectClone(given.directory, given.baseBranch);
+  // "Work of yours" is what is beyond the branch jobs are based on: the one asked for, or else the
+  // repository's own base branch on the server, which need not be the host's default branch.
+  const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string; defaultBranch?: string }>).find((p) => p.id === given.project);
+  const base = given.baseBranch ?? project?.defaultBranch;
+  const clone = inspectClone(given.directory, base);
   const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, mine: given.mine } satisfies DelegateInput;
   const started = async (extra: Partial<DelegateInput>) => (await api.delegate({ ...asked, ...extra })) as { jobId: string; pipeline?: string };
 
@@ -87,11 +91,10 @@ export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> 
     if (!given.fresh) throw new Error(`${given.directory} is not a git clone, so Faber cannot tell whether you have work here. Give the folder of your clone of the repository, or, only if you mean to start from nothing, say fresh.`);
     if (given.mustFinish) throw new Error(`${given.directory} is not a git clone: there is nothing of yours to finish`);
     const r = await started({});
-    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${given.baseBranch ?? 'the base branch'}: no clone was given.` };
+    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${base ?? 'the base branch'}: no clone was given.` };
   }
 
   // The folder must be of the repository the project is.
-  const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string }>).find((p) => p.id === given.project);
   const theirs = clone.origin ? remoteRepo(clone.origin)?.toLowerCase() : undefined;
   const wanted = project?.repoUrl ? remoteRepo(project.repoUrl)?.toLowerCase() : undefined;
   if (wanted && theirs !== wanted) throw new Error(`this folder is a clone of ${theirs ?? 'another repository'}, not of ${given.project} (${wanted}): give the folder of your clone of it`);
@@ -119,7 +122,8 @@ export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> 
 
 // Pushes the clone's branch and has Faber check it, changing nothing.
 export async function checkOwnBranch(api: GiveApi, given: { project: string; directory: string; prompt: string; issue?: string; baseBranch?: string }): Promise<{ jobId: string; branch: string; said: string }> {
-  const clone = inspectClone(given.directory, given.baseBranch);
+  const project = ((await api.projects()) as Array<{ id: string; defaultBranch?: string }>).find((p) => p.id === given.project);
+  const clone = inspectClone(given.directory, given.baseBranch ?? project?.defaultBranch);
   if (!clone) throw new Error(`${given.directory} is not a git clone: give the folder of your clone with the work committed`);
   if (clone.unsaved) throw new Error(`you have changes that are not committed:\n${clone.unsaved}\nCommit them first, or they will not be checked.`);
   if (!clone.branch || clone.branch === clone.base) throw new Error(`you are on ${clone.base}: put the work on a branch of its own to have it checked`);

@@ -22,11 +22,34 @@ function setup() {
   const started: any[] = [];
   const api = {
     delegate: async (input: unknown) => (started.push(input), { jobId: 'abcd1234', pipeline: 'standard' }),
-    projects: async () => [{ id: 'web', repoUrl: 'https://github.com/acme/app' }, { id: 'api', repoUrl: 'https://github.com/acme/api' }],
+    projects: async () => [{ id: 'web', repoUrl: 'https://github.com/acme/app' }, { id: 'api', repoUrl: 'https://github.com/acme/api' }, { id: 'site', repoUrl: 'https://github.com/acme/app', defaultBranch: 'dev' }],
   } as any;
   const commit = (name: string) => (writeFileSync(join(mine, name), 'x'), git(mine, 'add', '-A'), git(mine, 'commit', '-q', '-m', name));
   return { dir, mine, remote: join(dir, 'remote.git'), api, started, commit, give: (over: object = {}) => giveToFaber(api, { project: 'web', directory: mine, prompt: ' finish it ', ...over }) };
 }
+
+test('where the repository\'s base branch is not the host\'s default, work of yours is what is beyond that one', async () => {
+  const s = setup();
+  // dev is well ahead of main (the host's default), and the clone is on dev, with nothing of its own.
+  git(s.mine, 'switch', '-q', '-c', 'dev');
+  s.commit('on-dev-1.txt');
+  s.commit('on-dev-2.txt');
+  git(s.mine, 'push', '-q', 'origin', 'dev');
+  const plain = await s.give({ project: 'site', prompt: 'do it' });
+  assert.deepEqual([plain.mode, s.started.length], ['new', 1]);
+  assert.match(plain.said, /Started a new job from dev: this clone has no work of yours/);
+  // Told nothing about dev: the server's own base branch is used, so no base is sent.
+  assert.equal(s.started[0].baseBranch, undefined);
+  // Work of its own beyond dev is handed over, and counted from dev, not from main.
+  git(s.mine, 'switch', '-q', '-c', 'feature');
+  s.commit('mine.txt');
+  const mine = await s.give({ project: 'site', prompt: 'finish it' });
+  assert.deepEqual([mine.mode, mine.commits, mine.branch], ['finish', 1, 'feature']);
+  assert.match(mine.said, /1 commit beyond dev/);
+  // A repository whose base is the host's default behaves as before: dev's commits are then work of the clone.
+  git(s.mine, 'switch', '-q', 'dev');
+  assert.equal((await s.give({ project: 'web', prompt: 'finish it' })).mode, 'finish');
+});
 
 test('no work of yours here: a new job from the base branch, and it says so', async () => {
   const s = setup();
