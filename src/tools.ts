@@ -78,7 +78,7 @@ export function registerTools(server: McpServer, api: FactoryApi, local?: Parame
   }
   server.tool(
     'verify',
-    'Have the factory check code the person wrote outside it, changing nothing: it runs the gate and a review on their branch. Give the folder of their clone with the work committed; its branch is pushed for you. Passing opens a pull request from the branch; otherwise the findings come back (use "wait", then "checkout" for them). After fixing and pushing, call "retry" with the job id to check again. To have Faber finish the work instead, use "delegate".',
+    'Have the factory check code the person wrote outside it, changing nothing: it checks the code and has it reviewed, on their branch. Give the folder of their clone with the work committed; its branch is pushed for you. Passing opens a pull request from the branch; otherwise the findings come back (use "wait", then "checkout" for them). After fixing and pushing, call "retry" with the job id to check again. To have Faber finish the work instead, use "delegate".',
     {
       project: z.string().describe('A project id from the "projects" tool.'),
       directory: z.string().describe("The absolute path of the person's clone, with the work committed on the branch to check."),
