@@ -200,7 +200,10 @@ async function main(): Promise<void> {
         return;
       }
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
-      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['ready', 'done', 'merged', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
+      // `taken-over` is a plan waiting, a branch that passed, or work that needs a person: only the task knows which.
+      const handed = r.phase === 'taken-over' ? (((await api.task(job()).catch(() => null)) as { state?: string } | null)?.state ?? '') : '';
+      const fine = ['ready', 'done', 'merged', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '') || ['plan-proposed', 'verified'].includes(handed);
+      if (!r.done || r.workflowStatus !== 'COMPLETED' || !fine) process.exitCode = 2;
       return;
     }
     case 'checkout': {
