@@ -200,7 +200,7 @@ async function main(): Promise<void> {
         return;
       }
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
-      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
+      if (!r.done || r.workflowStatus !== 'COMPLETED' || !['done', 'merged', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '')) process.exitCode = 2;
       return;
     }
     case 'checkout': {
