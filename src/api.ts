@@ -36,6 +36,9 @@ export interface FactoryApi {
   checkout(jobId: string): Promise<unknown>;
   // The task the job belongs to: its state, its pull request, every run and what can be done next.
   task(jobId: string): Promise<unknown>;
+  // Features: a parent issue built sub-issue by sub-issue into one pull request.
+  features(): Promise<unknown>;
+  startFeature(project: string, issue: string): Promise<unknown>;
   // The Queue: starts waiting for their time, and any that could not start.
   queue(): Promise<unknown>;
   cancelScheduled(id: string): Promise<unknown>;
@@ -100,6 +103,8 @@ export class RestApi implements FactoryApi {
   }
 
   me = () => this.call('GET', '/me');
+  features = () => this.call('GET', '/features');
+  startFeature = (project: string, issue: string) => this.call('POST', '/features', { project, issue });
   // Work on a timetable. Only listing and pausing: running and resuming are done in the dashboard.
   schedules = (page = 1) => this.call('GET', `/schedules?page=${page}`);
   pauseSchedule = (id: string) => this.call('POST', `/schedules/${encodeURIComponent(id)}/pause`);
