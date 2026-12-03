@@ -33,8 +33,8 @@ const USAGE = `usage:
                                     from this clone: work of yours committed here is finished by
                                     Faber, with none it is a new job. --fresh: leave your work out.
                                     --in / --at: start later (it waits in the Queue)
-  faber feature <project> <issue>   build a parent issue's sub-issues one by one into one pull request
-  faber features                    how they are going
+  faber stream <project> <issue>   build a parent issue's sub-issues one by one into one pull request
+  faber streams                    how they are going
   faber queue                       what is waiting for its time
   faber unschedule <id>             take back a start that is waiting
   faber reschedule <id> --in <15m> | --at <16:00>
@@ -181,19 +181,19 @@ async function main(): Promise<void> {
       return;
     }
     // Starts that were asked for at a time, waiting in the Queue.
-    case 'feature': {
+    case 'stream': {
       const [project, issue] = args;
-      if (!project || !issue) throw new Error('usage: faber feature <project> <parent issue number>');
-      const r = (await api.startFeature(project, issue)) as { started: boolean; id?: string; branch?: string; subIssues?: number; reason?: string };
+      if (!project || !issue) throw new Error('usage: faber stream <project> <parent issue number>');
+      const r = (await api.startStream(project, issue)) as { started: boolean; id?: string; branch?: string; subIssues?: number; reason?: string };
       if (!r.started) {
         console.log(r.reason);
         process.exitCode = 2;
-      } else console.log(`feature ${r.id}: ${r.subIssues} sub-issues, into ${r.branch}\n  faber features`);
+      } else console.log(`stream ${r.id}: ${r.subIssues} sub-issues, into ${r.branch}\n  faber streams`);
       return;
     }
-    case 'features': {
-      const items = (await api.features()) as Array<{ id: string; issueId: string; state: string; done: unknown[]; current?: { issueId: string; jobId: string }; note?: string; prUrl?: string }>;
-      if (!items.length) console.log('no features');
+    case 'streams': {
+      const items = (await api.streams()) as Array<{ id: string; issueId: string; state: string; done: unknown[]; current?: { issueId: string; jobId: string }; note?: string; prUrl?: string }>;
+      if (!items.length) console.log('no streams');
       for (const f of items) console.log(`${f.id}  ${f.state.padEnd(8)} ${f.issueId}  ${f.done.length} done${f.current ? `, on ${f.current.issueId} (${f.current.jobId})` : ''}${f.note ? `\n    ${f.note}` : ''}${f.prUrl ? `\n    ${f.prUrl}` : ''}`);
       return;
     }
