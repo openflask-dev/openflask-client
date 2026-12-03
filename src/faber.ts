@@ -13,6 +13,7 @@ import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
 import { handBack, stageNotes, submitStage, takeStage, type Stage } from './stage';
 import { giveToFaber } from './finish';
+import { atToIso } from './when';
 import { dropMark, share } from './mark';
 import { reportCommand } from './report';
 import { watchJob } from './watch';
@@ -28,8 +29,14 @@ const USAGE = `usage:
   faber doctor [--json]             what is set up and what is missing
   faber projects
   faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>] [--fresh]
+              [--in <15m> | --at <16:00>]
                                     from this clone: work of yours committed here is finished by
-                                    Faber, with none it is a new job. --fresh: leave your work out
+                                    Faber, with none it is a new job. --fresh: leave your work out.
+                                    --in / --at: start later (it waits in the Queue)
+  faber queue                       what is waiting for its time
+  faber unschedule <id>             take back a start that is waiting
+  faber reschedule <id> --in <15m> | --at <16:00>
+                                    change when it starts
   faber finish <project> "<what is left>" [--base <branch>]
                                     the same, but only to finish what you committed here
   faber take <job>                  take your step, in your clone
@@ -161,13 +168,36 @@ async function main(): Promise<void> {
       return;
     case 'start':
     case 'finish': {
-      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'mine']);
+      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'mine', 'in', 'at']);
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
       if (!project || !prompt) throw new Error(`usage: faber ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
       const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
-      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine, fresh: args.includes('--fresh'), mustFinish: command === 'finish' });
-      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber wait ${r.jobId}`}`);
+      if (flags.in && flags.at) throw new Error('say when with --in or --at, not both');
+      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
+      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `faber queue     faber unschedule ${r.jobId}` : mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber wait ${r.jobId}`}`);
+      return;
+    }
+    // Starts that were asked for at a time, waiting in the Queue.
+    case 'queue': {
+      const items = (await api.queue()) as Array<{ id: string; project: string; title: string; startsAt: number; state: string; requestedBy?: string; note?: string }>;
+      if (!items.length) console.log('nothing is waiting in the Queue');
+      for (const i of items) console.log(`${i.id}  ${i.state === 'failed' ? 'could not start' : new Date(i.startsAt).toLocaleString()}  ${i.project.padEnd(18)} ${i.title}${i.note ? `\n    ${i.note}` : ''}`);
+      return;
+    }
+    case 'unschedule': {
+      const [id] = args;
+      if (!id) throw new Error('usage: faber unschedule <id>');
+      await api.cancelScheduled(id);
+      console.log(`${id} taken back`);
+      return;
+    }
+    case 'reschedule': {
+      const { rest, flags } = options(args, ['in', 'at']);
+      const [id] = rest;
+      if (!id || (!flags.in && !flags.at) || (flags.in && flags.at)) throw new Error('usage: faber reschedule <id> --in <15m> | --at <16:00>');
+      const r = (await api.moveScheduled(id, flags.at ? { startAt: atToIso(flags.at) } : { startIn: flags.in })) as { startsAt: number };
+      console.log(`${id} now starts at ${new Date(r.startsAt).toLocaleString()}`);
       return;
     }
     case 'verify': {

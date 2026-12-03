@@ -12,6 +12,16 @@ export interface DelegateInput {
   continue?: string;
   // The agent steps of the pipeline you run yourself.
   mine?: string[];
+  // When to start, instead of now: a time that says its zone (2026-12-03T16:00:00+01:00), or a length of time from
+  // now (15m, 2h, 1h30m). Not both. It waits in the Queue until then.
+  startAt?: string | number;
+  startIn?: string;
+}
+
+// When a waiting start should start instead.
+export interface StartWhen {
+  startAt?: string | number;
+  startIn?: string;
 }
 
 export interface FactoryApi {
@@ -26,6 +36,11 @@ export interface FactoryApi {
   checkout(jobId: string): Promise<unknown>;
   // The task the job belongs to: its state, its pull request, every run and what can be done next.
   task(jobId: string): Promise<unknown>;
+  // The Queue: starts waiting for their time, and any that could not start.
+  queue(): Promise<unknown>;
+  cancelScheduled(id: string): Promise<unknown>;
+  moveScheduled(id: string, when: StartWhen): Promise<unknown>;
+  startScheduledNow(id: string): Promise<unknown>;
   followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
   // Merges the job's pull request: asking is the decision, nothing asks again.
   merge(jobId: string, how?: string): Promise<unknown>;
@@ -102,6 +117,10 @@ export class RestApi implements FactoryApi {
   cancel = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/cancel`);
   checkout = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/checkout`);
   task = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/task`);
+  queue = () => this.call('GET', '/jobs/queue');
+  cancelScheduled = (id: string) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/cancel`);
+  moveScheduled = (id: string, when: StartWhen) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/move`, when);
+  startScheduledNow = (id: string) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/start-now`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
   followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
   merge = (jobId: string, how?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});

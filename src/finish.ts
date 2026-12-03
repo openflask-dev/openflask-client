@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import type { DelegateInput, RestApi } from './api';
 import { remoteRepo } from './checkout';
+import { said } from './when';
 
 const git = (cwd: string, ...args: string[]): string => {
   try {
@@ -64,6 +65,9 @@ export interface Given {
   fresh?: boolean;
   // Refuse to start a new job: what is wanted is their work finished.
   mustFinish?: boolean;
+  // Start at a time instead of now (a time that says its zone, or a length such as 15m). It waits in the Queue.
+  startAt?: string | number;
+  startIn?: string;
 }
 
 export interface Started {
@@ -73,18 +77,35 @@ export interface Started {
   branch?: string;
   commits?: number;
   said: string;
+  // When it starts, if it was asked for at a time (epoch ms): it waits in the Queue until then.
+  startsAt?: number;
 }
 
 type GiveApi = Pick<RestApi, 'delegate' | 'projects'>;
 
+// Gives the work, now or, when a time is given, at that time: it waits in the Queue, with its job id already.
 export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> {
+  let startsAt: number | undefined;
+  const watching: GiveApi = {
+    projects: () => api.projects(),
+    delegate: async (input) => {
+      const r = await api.delegate(input);
+      startsAt = (r as { startsAt?: number }).startsAt;
+      return r;
+    },
+  };
+  const out = await giveNow(watching, given);
+  return startsAt === undefined ? out : { ...out, startsAt, said: `${out.said} It waits in the Queue and starts at ${said(startsAt)}.` };
+}
+
+async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   if (!given.prompt.trim()) throw new Error('say what is wanted');
   // "Work of yours" is what is beyond the branch jobs are based on: the one asked for, or else the
   // repository's own base branch on the server, which need not be the host's default branch.
   const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string; defaultBranch?: string }>).find((p) => p.id === given.project);
   const base = given.baseBranch ?? project?.defaultBranch;
   const clone = inspectClone(given.directory, base);
-  const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, mine: given.mine } satisfies DelegateInput;
+  const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, mine: given.mine, ...(given.startAt !== undefined ? { startAt: given.startAt } : {}), ...(given.startIn ? { startIn: given.startIn } : {}) } satisfies DelegateInput;
   const started = async (extra: Partial<DelegateInput>) => (await api.delegate({ ...asked, ...extra })) as { jobId: string; pipeline?: string };
 
   if (!clone) {
