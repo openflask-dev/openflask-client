@@ -159,6 +159,8 @@ function showStep(step: Step): LocalRun {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  // Asking for help does nothing else, whatever command it is asked of.
+  if (args.includes('--help') || args.includes('-h')) return console.log(USAGE);
   const config = loadConfig();
   // `faber mcp` runs for as long as the agent does, so it reads the sign-in at each call: signing
   // in again takes effect without restarting the agent.
@@ -220,6 +222,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         return;
       }
       const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base', 'issue']);
+      // A mistyped option must not become the task.
+      const unknown = rest.find((a) => a.startsWith('--'));
+      if (unknown) throw new Error(`unknown option "${unknown}" for faber run (faber --help lists them)`);
       const said = rest.join(' ').trim();
       if (!said && !flags.issue) throw new Error('usage: faber run "<task>" | --issue <number> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
