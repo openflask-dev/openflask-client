@@ -58,6 +58,10 @@ the standard pipeline here", "do it the Faber way"), run a Faber pipeline locall
 the role instructions and the checks come from Faber; the work happens in this conversation and
 in subagents, with this machine's model. Nothing runs on Faber's servers.
 
+Here or on Faber? "Here", "locally", "with me", "in this session" mean a run here; "send", "give",
+"delegate", "hand off" mean `delegate`. When the user only says to use Faber or a pipeline to
+implement something and it is not clear which, ask once: "Here with me, or on Faber's servers?"
+
 1. In the user's clone, run `faber run "<task>"` (add `--pipeline <id>` if they named one; `faber
    standards` lists them). It makes a branch of its own and says what the first step is.
 2. Do the step as it says:
