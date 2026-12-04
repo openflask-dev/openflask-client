@@ -1,6 +1,7 @@
 // Giving work to Faber from a clone. The code looks at the clone and decides, so that nobody has to
 // guess: work of yours that is committed is handed over to be finished, and with none a new job
 // starts from the base branch. Faber works on a branch of its own: yours is never written.
+import { handOver, localRunHere } from './handover';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import type { DelegateInput, RestApi } from './api';
@@ -81,7 +82,7 @@ export interface Started {
   startsAt?: number;
 }
 
-type GiveApi = Pick<RestApi, 'delegate' | 'projects'>;
+type GiveApi = Pick<RestApi, 'delegate' | 'projects'> & Partial<Pick<RestApi, 'handOverLocalRun' | 'reportLocalRun'>>;
 
 // Gives the work, now or, when a time is given, at that time: it waits in the Queue, with its job id already.
 export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> {
@@ -100,6 +101,12 @@ export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> 
 
 async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   if (!given.prompt.trim()) throw new Error('say what is wanted');
+  // A run of a Faber pipeline here: Faber carries it on at its step, on the same task.
+  const run = !given.fresh && api.handOverLocalRun && api.reportLocalRun ? localRunHere(given.directory) : null;
+  if (run) {
+    const r = await handOver(api as Parameters<typeof handOver>[0], given.directory, given.prompt);
+    return { jobId: r.jobId, pipeline: r.pipeline, mode: 'finish', branch: run.branch, said: r.said };
+  }
   // "Work of yours" is what is beyond the branch jobs are based on: the one asked for, or else the
   // repository's own base branch on the server, which need not be the host's default branch.
   const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string; defaultBranch?: string }>).find((p) => p.id === given.project);

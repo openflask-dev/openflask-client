@@ -19,6 +19,7 @@ import { reportCommand } from './report';
 import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
+import { pull } from './handover';
 import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -74,6 +75,9 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
   faber done <outcome> "<summary>" [--commit "<message>"]
                                     the step in hand is finished
   faber run --stop                  end the run here, keeping the branch
+  faber finish <project> "<what is left>"
+                                    in a run here: Faber carries it on at its step
+  faber pull <job>                  stop a job on Faber and carry it on here
   faber standards [refresh]         the pipelines and roles kept on this machine
   faber reporting [on|off]          whether local runs are reported to Faber (now: on unless off)
 
@@ -217,6 +221,16 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
       const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, report });
       console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
+      await reported(api, showStep(nextStep(process.cwd(), got.standards)));
+      return;
+    }
+    case 'pull': {
+      const id = job();
+      const got = await loadStandards(api, config.url);
+      const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
+      console.log(`stopping job ${id} on Faber and bringing it here...`);
+      const run = await pull(api, id, process.cwd(), got.standards, report);
+      console.log(`run ${run.id} carries on "${run.pipelineName}" here, on ${run.branch}`);
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;
     }

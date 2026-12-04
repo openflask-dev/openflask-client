@@ -469,3 +469,100 @@ export function stopRun(directory: string): LocalRun {
   rmSync(join(contextDir(top), STEP_FILE), { force: true });
   return run;
 }
+
+// ---- handing over ----
+
+// The context files a run has made, for Faber's agents to read as earlier results: everything in the context
+// folder but the run's own record and the step being laid out. A file too large to send is left out.
+export function contextOf(top: string): Array<{ path: string; content: string }> {
+  return contextFiles(top)
+    .map((f) => relative(contextDir(top), join(top, f)))
+    .filter((p) => !/(^|\/)(shared-)?transcript\.json$/.test(p))
+    .flatMap((path) => {
+      const content = readFileSync(join(contextDir(top), path), 'utf8');
+      return content.length <= 1_000_000 ? [{ path, content }] : [];
+    });
+}
+
+// Ends a run here because it carries on elsewhere (handed to Faber).
+export function handedOver(top: string, run: LocalRun, note: string): LocalRun {
+  run.history.push({ node: run.node ?? run.history.at(-1)?.node ?? '', visit: run.node ? (run.visits[run.node] ?? 0) : 0, kind: 'agent', outcome: 'stopped', summary: note, at: Date.now() });
+  run.node = null;
+  run.outcome = 'stopped';
+  saveRun(top, run);
+  rmSync(join(contextDir(top), STEP_FILE), { force: true });
+  return run;
+}
+
+// How many commits the run's branch has beyond its base.
+export const commitsOf = (top: string, run: Pick<LocalRun, 'baseBranch'>): number => Number(tryGit(top, 'rev-list', '--count', `origin/${run.baseBranch}..HEAD`) ?? 0);
+
+export { git as runGit, tryGit as runTryGit };
+
+// A run carried on here from where a job on Faber's servers was stopped: its task, pipeline and step, with what its
+// steps so far count for the pipeline's limits.
+export function adoptRun(standards: Standards, opts: { directory: string; job: { jobId: string; ticketId: string; project: string; task: string; pipeline: string; node: string; branch: string; baseBranch: string; trail: Array<{ stage: string; round: number; verdict: string }> }; report: boolean }): LocalRun {
+  const top = cloneTop(opts.directory);
+  const before = readRun(top);
+  if (before?.node) throw new Error(`a run is under way here (${before.id}, at "${before.node}"): finish it or end it with faber run --stop first`);
+  const { job } = opts;
+  const choice = standards.pipelines.find((p) => p.id === job.pipeline);
+  if (!choice) throw new Error(`the job runs "${job.pipeline}", which the standards on this machine do not have: run "faber standards refresh"`);
+  const repo = repositoryOf(top, standards, job.project);
+  if (unsaved(top)) throw new Error(`commit or stash your changes first:\n${unsaved(top)}`);
+  ignoreContext(top);
+  tryGit(top, 'fetch', '--quiet', 'origin', job.baseBranch);
+  // The job's work, as its stop pushed it; with none yet, the branch starts from the base.
+  const pushed = Boolean(tryGit(top, 'ls-remote', '--heads', 'origin', job.branch));
+  if (pushed) tryGit(top, 'fetch', '--quiet', 'origin', `+refs/heads/${job.branch}:refs/remotes/origin/${job.branch}`);
+  if (tryGit(top, 'rev-parse', '--verify', '--quiet', `refs/heads/${job.branch}`)) {
+    git(top, 'switch', job.branch);
+    if (pushed) git(top, 'merge', '--ff-only', `origin/${job.branch}`);
+  } else git(top, 'switch', '-c', job.branch, '--no-track', pushed ? `origin/${job.branch}` : `origin/${job.baseBranch}`);
+  for (const name of existsSync(contextDir(top)) ? readdirSync(contextDir(top)) : []) rmSync(join(contextDir(top), name), { recursive: true, force: true });
+  mkdirSync(contextDir(top), { recursive: true });
+  writeFileSync(join(contextDir(top), 'task.md'), `${job.task}\n`);
+  // What the steps so far count for: each step's visits, and each limited edge they went along.
+  const visits: Record<string, number> = {};
+  const counts: Record<string, number> = {};
+  const done = job.trail.filter((t) => choice.spec.nodes.some((n) => n.id === t.stage));
+  done.forEach((t, i) => {
+    visits[t.stage] = Math.max(visits[t.stage] ?? 0, t.round);
+    const edge = choice.spec.transitions.find((x) => x.from === t.stage && x.on === t.verdict);
+    if (edge?.max !== undefined && done[i + 1]?.stage === edge.to) counts[`${t.stage}->${t.verdict}`] = (counts[`${t.stage}->${t.verdict}`] ?? 0) + 1;
+  });
+  const run: LocalRun = {
+    id: `run-${hex8()}`,
+    ticketId: job.ticketId,
+    pipeline: choice.id,
+    pipelineName: choice.name,
+    spec: choice.spec,
+    standardsVersion: standards.version,
+    project: repo.id,
+    repo: remoteRepo(repo.repoUrl),
+    task: job.task,
+    baseBranch: job.baseBranch,
+    branch: job.branch,
+    readOnly: false,
+    checkCommand: repo.checkCommand,
+    protectedPaths: [...repo.protectedPaths, ...standards.checks.alwaysProtected],
+    ...(repo.setup ? { setup: repo.setup } : {}),
+    secretPattern: standards.checks.secretPattern,
+    node: job.node,
+    visits,
+    counts,
+    history: done.map((t) => ({ node: t.stage, visit: t.round, kind: choice.spec.nodes.find((n) => n.id === t.stage)?.type === 'gate' ? 'gate' : 'agent', outcome: t.verdict, summary: `on Faber (${job.jobId})`, at: Date.now() })),
+    report: opts.report,
+    startedAt: Date.now(),
+  };
+  saveRun(top, run);
+  return run;
+}
+
+// Writes a job's context files into the context folder, where the steps here read them.
+export function writeContextFile(top: string, path: string, content: string): void {
+  if (path.startsWith('/') || path.includes('\\') || path.split('/').some((p) => !p || p === '.' || p === '..')) throw new Error(`unexpected file name "${path}"`);
+  const full = join(contextDir(top), path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, content);
+}
