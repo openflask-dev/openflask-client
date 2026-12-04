@@ -8,15 +8,25 @@ import { cloneTop, repositoryOf } from './run';
 import type { Standards } from './standards';
 
 export interface Issue {
-  // `owner/repo#number`, or the tracker's own id.
+  // The tracker's own id (`owner/repo#number` on GitHub).
   id: string;
+  // How a person names it (`owner/repo#12`, `ENG-12`).
+  ref?: string;
+  // The line a pull request carries so that merging it finishes the issue, as Faber's tracker words it.
+  closes?: string;
   text: string;
 }
 
 // The issue a task says it is about, when it opens by saying so ("Fix issue #61: ...", "resolve #7"). An issue only
 // mentioned further on is not taken, so that nothing is closed that was merely referred to.
-export const issueNamedIn = (task: string): string | undefined =>
-  /^\s*(?:fix(?:es)?|resolves?|closes?|implement)\s+(?:the\s+)?(?:github\s+)?(?:(?:issue|bug)\s+#?|#)(\d+)\b/i.exec(task)?.[1];
+const OPENING = /^\s*(?:fix(?:es)?|resolves?|closes?|implement)\s+(?:the\s+)?(?:(?:github|linear)\s+)?/i;
+export const issueNamedIn = (task: string): string | undefined => {
+  const opening = OPENING.exec(task);
+  if (!opening) return undefined;
+  const rest = task.slice(opening[0].length);
+  // A number needs "issue", "bug" or "#"; a key such as ENG-12 (in capitals) names itself.
+  return /^(?:(?:issue|bug)\s+#?|#)(\d+)\b/i.exec(rest)?.[1] ?? /^(?:(?:[Ii]ssue|[Bb]ug)\s+)?([A-Z][A-Z0-9]{0,9}-\d+)\b/.exec(rest)?.[1];
+};
 
 const compose =(title: string, body: string, comments: string[]): string => [title, body, ...comments].filter(Boolean).join('\n\n').trim();
 
@@ -27,8 +37,8 @@ export async function readIssue(api: Pick<RestApi, 'issue'>, standards: Standard
   // The number alone goes into the address: the repository is the clone's.
   const ask = number ?? wanted.trim();
   try {
-    const found = (await api.issue(repo.id, ask)) as { issue: string; title: string; body: string; comments?: string[] };
-    return { id: found.issue, text: compose(found.title, found.body, found.comments ?? []) };
+    const found = (await api.issue(repo.id, ask)) as { issue: string; ref?: string; closes?: string; title: string; body: string; comments?: string[] };
+    return { id: found.issue, ...(found.ref ? { ref: found.ref } : {}), ...(found.closes ? { closes: found.closes } : {}), text: compose(found.title, found.body, found.comments ?? []) };
   } catch (e) {
     if (!number || !name || !onPath('gh', process.env)) throw new Error(`issue ${wanted} could not be read: ${(e as Error).message}`);
     const out = execFileSync('gh', ['issue', 'view', number, '-R', name, '--json', 'title,body,comments'], { stdio: 'pipe' }).toString();

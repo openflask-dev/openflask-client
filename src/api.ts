@@ -124,6 +124,8 @@ export class RestApi implements FactoryApi {
   // A parent issue with its sub-issues, and what is told of a stream run here.
   issueTree = (project: string, issue: string) => this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/sub-issues`);
   reportLocalStream = (stream: unknown) => this.call('POST', '/local-streams', stream, 15_000);
+  // Marks a stream's step finished in the tracker, saying why.
+  finishIssue = (project: string, issue: string, comment: string) => this.call('POST', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/finish`, { comment }, 15_000);
   list = () => this.call('GET', '/jobs');
   status = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}`);
   result = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/result`);

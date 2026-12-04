@@ -11,8 +11,10 @@ import type { Standards } from './standards';
 // What the pull request says: what was asked, how it went, and what the review said.
 function body(run: LocalRun): string {
   const steps = run.history.map((h) => `- ${h.node}${h.visit > 1 ? ` (round ${h.visit})` : ''}: ${h.outcome}${h.summary ? `: ${h.summary.split('\n')[0].slice(0, 200)}` : ''}`);
-  // GitHub closes the issue when this merges: by number for one of the same repository.
-  const closes = !run.issue ? [] : [`Closes ${run.repo && run.issue.toLowerCase().startsWith(`${run.repo.toLowerCase()}#`) ? run.issue.slice(run.issue.indexOf('#')) : run.issue}`, ''];
+  // The tracker's own words, as Faber gave them. Without them only a GitHub issue can be closed from here: by
+  // number for one of the same repository.
+  const line = run.closes ?? (run.issue?.includes('#') ? `Closes ${run.repo && run.issue.toLowerCase().startsWith(`${run.repo.toLowerCase()}#`) ? run.issue.slice(run.issue.indexOf('#')) : run.issue}` : undefined);
+  const closes = line ? [line, ''] : [];
   return [...closes, `Built on a developer's machine with Faber's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
 }
 
@@ -41,7 +43,7 @@ export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, direct
     const title = `${run.outcome === 'taken-over' ? '[handoff] ' : ''}${runTryGit(top, 'log', '--reverse', '--format=%s', `origin/${run.baseBranch}..${run.branch}`)?.split('\n')[0] || run.task.split('\n')[0]}`.slice(0, 200);
     if (run.report) {
       try {
-        prUrl = ((await api.openLocalPullRequest(run.id, { ticketId: run.ticketId, project: run.project, branch: run.branch, baseBranch: run.baseBranch, title, body: body(run) })) as { url: string }).url;
+        prUrl = ((await api.openLocalPullRequest(run.id, { ticketId: run.ticketId, project: run.project, branch: run.branch, baseBranch: run.baseBranch, title, body: body(run), ...(run.issue ? { issue: run.issue } : {}) })) as { url: string }).url;
       } catch (e) {
         note = `Faber could not open the pull request (${(e as Error).message})`;
       }

@@ -63,7 +63,7 @@ const USAGE = `usage:
   faber mcp                         MCP server over stdio
 
 Running a pipeline on this machine (your own agent and model, the company's pipelines):
-  faber run "<task>" [--issue <number>] [--pipeline <id>] [--project <id>] [--base <branch>]
+  faber run "<task>" [--issue <id>] [--pipeline <id>] [--project <id>] [--base <branch>]
             [--report | --no-report]
                                     start it in the clone you are in, on a branch of its own
   faber run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
@@ -243,7 +243,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const unknown = rest.find((a) => a.startsWith('--'));
       if (unknown) throw new Error(`unknown option "${unknown}" for faber run (faber --help lists them)`);
       const said = rest.join(' ').trim();
-      if (!said && !flags.issue && !flags.stream) throw new Error('usage: faber run "<task>" | --issue <number> | --stream <parent issue> [--pipeline <id>]');
+      if (!said && !flags.issue && !flags.stream) throw new Error('usage: faber run "<task>" | --issue <id> | --stream <parent issue> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
       if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
@@ -266,9 +266,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
               return undefined;
             })
           : undefined;
-      if (issue) console.log(`issue ${issue.id}: its pull request will close it`);
+      if (issue) console.log(`issue ${issue.ref ?? issue.id}: its pull request will close it`);
       const task = [issue?.text, said].filter(Boolean).join('\n\n');
-      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, issue: issue?.id, report });
+      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, issue: issue?.id, closes: issue?.closes, report });
       console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;
@@ -353,7 +353,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     // Starts that were asked for at a time, waiting in the Queue.
     case 'stream': {
       const [project, issue] = args;
-      if (!project || !issue) throw new Error('usage: faber stream <project> <parent issue number>');
+      if (!project || !issue) throw new Error('usage: faber stream <project> <parent issue>');
       const r = (await api.startStream(project, issue)) as { started: boolean; id?: string; branch?: string; subIssues?: number; reason?: string };
       if (!r.started) {
         console.log(r.reason);

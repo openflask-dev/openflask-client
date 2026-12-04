@@ -64,7 +64,8 @@ implement something and it is not clear which, ask once: "Here with me, or on Fa
 
 1. In the user's clone, run `faber run "<task>"` (add `--pipeline <id>` if they named one; `faber
    standards` lists them). It makes a branch of its own and says what the first step is.
-   When the work comes from an issue, always pass it: `faber run --issue <number>` (words added
+   When the work comes from an issue, always pass it: `faber run --issue <number>`, or the tracker's
+   own name for it, such as `--issue ENG-12` (words added
    after it are kept with it). The issue and its comments become the task, and merging the pull
    request closes it. Do not copy the issue's text in yourself instead.
    A parent issue with sub-issues, done here, is a stream: `faber run --stream <number>`. It runs the

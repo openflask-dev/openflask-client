@@ -14,6 +14,8 @@ import type { Standards } from './standards';
 
 interface Sub {
   id: string;
+  ref?: string;
+  closes?: string;
   title: string;
   text: string;
   open: boolean;
@@ -22,6 +24,8 @@ interface Sub {
 }
 interface Tree {
   issue: string;
+  ref?: string;
+  closes?: string;
   title: string;
   body: string;
   refused?: string;
@@ -32,6 +36,9 @@ export interface LocalStream {
   id: string;
   projectId: string;
   issueId: string;
+  issueRef?: string;
+  // The line by which the final pull request closes the parent.
+  closes?: string;
   title: string;
   branch: string;
   baseBranch: string;
@@ -39,14 +46,19 @@ export interface LocalStream {
   state: 'running' | 'paused' | 'done';
   current?: { issueId: string; jobId: string };
   done: Array<{ issueId: string; title: string; jobId?: string; prUrl?: string }>;
-  items: Array<{ issueId: string; title: string; open: boolean }>;
+  items: Array<{ issueId: string; ref?: string; title: string; open: boolean }>;
   note?: string;
   prUrl?: string;
   report: boolean;
   createdAt: number;
 }
 
-type StreamApi = Pick<RestApi, 'issueTree' | 'reportLocalStream' | 'openLocalPullRequest'>;
+type StreamApi = Pick<RestApi, 'issueTree' | 'reportLocalStream' | 'openLocalPullRequest' | 'finishIssue'>;
+
+// How a person names an issue of the stream.
+const named = (s: LocalStream, issueId: string): string => s.items.find((i) => i.issueId === issueId)?.ref ?? issueId;
+// What Faber is asked by: the number alone for an issue of the repository, as an address cannot carry the rest.
+const asked = (issueId: string): string => (issueId.includes('#') ? issueId.slice(issueId.indexOf('#') + 1) : issueId);
 
 const fileOf = (top: string): string => resolve(top, runGit(top, 'rev-parse', '--git-path', 'faber-stream.json'));
 export function readStream(top: string): LocalStream | null {
@@ -64,40 +76,49 @@ async function tell(api: StreamApi, s: LocalStream, say: (line: string) => void)
 
 const gh = (top: string, args: string[]): string => execFileSync('gh', args, { cwd: top, stdio: 'pipe' }).toString().trim();
 
-function closeIssue(top: string, issueId: string, comment: string, say: (line: string) => void): void {
+// Through Faber, which knows the tracker; a GitHub issue can also be closed with the person's own `gh`.
+async function closeIssue(api: StreamApi, top: string, stream: LocalStream, issueId: string, comment: string, say: (line: string) => void): Promise<void> {
+  const name = named(stream, issueId);
+  try {
+    await api.finishIssue(stream.projectId, asked(issueId), comment);
+    return;
+  } catch (e) {
+    say(`(Faber could not close ${name}: ${(e as Error).message.slice(0, 200)})`);
+  }
   const [repo, number] = issueId.split('#');
-  if (onPath('gh', process.env)) {
+  if (number && onPath('gh', process.env)) {
     try {
       gh(top, ['issue', 'close', number, '-R', repo, '--comment', comment]);
       return;
     } catch (e) {
-      say(`(${issueId} could not be closed: ${(e as Error).message.slice(0, 200)})`);
+      say(`(${name} could not be closed: ${(e as Error).message.slice(0, 200)})`);
     }
   }
-  say(`Close ${issueId} yourself: GitHub does not close an issue on a merge into a branch that is not the default.`);
+  say(`Close ${name} yourself: merging into the stream branch does not close it.`);
 }
 
 const slug = (text: string): string => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 6).join('-').slice(0, 48);
-const itemsOf = (subs: Sub[]) => subs.map((s) => ({ issueId: s.id, title: s.title, open: s.open }));
+const itemsOf = (subs: Sub[]) => subs.map((s) => ({ issueId: s.id, ...(s.ref ? { ref: s.ref } : {}), title: s.title, open: s.open }));
 
 export async function startStream(api: StreamApi, standards: Standards, opts: { directory: string; issue: string; project?: string; pipeline?: string; report: boolean }, say: (line: string) => void): Promise<boolean> {
   const top = cloneTop(opts.directory);
   const before = readStream(top);
-  if (before && before.state !== 'done') throw new Error(`a stream is under way here (${before.id}, ${before.issueId}): carry it on with faber next, or give it up with faber run --stop`);
+  if (before && before.state !== 'done') throw new Error(`a stream is under way here (${before.id}, ${before.issueRef ?? before.issueId}): carry it on with faber next, or give it up with faber run --stop`);
   if (readRun(top)?.node) throw new Error('a run is under way here: finish it or end it with faber run --stop first');
   const repo = repositoryOf(top, standards, opts.project);
-  const number = /^(?:[\w.-]+\/[\w.-]+)?#?(\d+)$/.exec(opts.issue.trim())?.[1];
-  if (!number) throw new Error('give the number of the parent issue: faber run --stream <number>');
-  const tree = (await api.issueTree(repo.id, number)) as Tree;
+  // A number for an issue of the repository; otherwise as the tracker names it (ENG-12).
+  const wanted = /^(?:[\w.-]+\/[\w.-]+)?#?(\d+)$/.exec(opts.issue.trim())?.[1] ?? opts.issue.trim();
+  if (!wanted) throw new Error('name the parent issue: faber run --stream <issue>');
+  const tree = (await api.issueTree(repo.id, wanted)) as Tree;
   if (tree.refused) throw new Error(tree.refused);
   if (runGit(top, 'status', '--porcelain', '--', '.', ':!.faber-run')) throw new Error('commit or stash your changes first');
   const id = `wst-${randomBytes(4).toString('hex')}`;
   const branch = `faber/${id}${slug(tree.title) ? `-${slug(tree.title)}` : ''}`;
   runGit(top, 'fetch', '--quiet', 'origin', repo.defaultBranch);
   runGit(top, 'push', '--quiet', 'origin', `origin/${repo.defaultBranch}:refs/heads/${branch}`);
-  const stream: LocalStream = { id, projectId: repo.id, issueId: tree.issue, title: tree.title, branch, baseBranch: repo.defaultBranch, ...(opts.pipeline ? { pipeline: opts.pipeline } : {}), state: 'running', done: [], items: itemsOf(tree.subs), report: opts.report, createdAt: Date.now() };
+  const stream: LocalStream = { id, projectId: repo.id, issueId: tree.issue, ...(tree.ref ? { issueRef: tree.ref } : {}), ...(tree.closes ? { closes: tree.closes } : {}), title: tree.title, branch, baseBranch: repo.defaultBranch, ...(opts.pipeline ? { pipeline: opts.pipeline } : {}), state: 'running', done: [], items: itemsOf(tree.subs), report: opts.report, createdAt: Date.now() };
   save(top, stream);
-  say(`stream ${id} for ${tree.issue}: ${tree.subs.filter((s) => s.open).length} sub-issues, into ${branch}`);
+  say(`stream ${id} for ${tree.ref ?? tree.issue}: ${tree.subs.filter((s) => s.open).length} sub-issues, into ${branch}`);
   return advance(api, standards, top, say);
 }
 
@@ -130,7 +151,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
     const mergedByHand = stream.state === 'paused' && Boolean(run.published?.pushed) && commits === 0;
     if (run.outcome !== 'unchanged' && !mergedByHand && !(run.outcome === 'ready' || accept)) {
       stream.state = 'paused';
-      stream.note = `${issueId} ended "${run.outcome}"`;
+      stream.note = `${named(stream, issueId)} ended "${run.outcome}"`;
       save(top, stream);
       await tell(api, stream, say);
       say(`The stream is paused: ${stream.note}. Put ${run.branch} right and commit, then: faber next --accept (or give it up: faber run --stop)`);
@@ -138,9 +159,9 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
     }
     if (run.outcome !== 'unchanged' && !mergedByHand) {
       merge(top, stream, run);
-      say(`${issueId}: merged into ${stream.branch}`);
+      say(`${named(stream, issueId)}: merged into ${stream.branch}`);
     }
-    closeIssue(top, issueId, run.outcome === 'unchanged' ? 'Nothing needed to change.' : `Built in the stream ${stream.id}, merged into \`${stream.branch}\`.`, say);
+    await closeIssue(api, top, stream, issueId, run.outcome === 'unchanged' ? 'Nothing needed to change.' : `Built in the stream ${stream.id}, merged into \`${stream.branch}\`.`, say);
     const title = stream.items.find((i) => i.issueId === issueId)?.title ?? issueId;
     stream.done.push({ issueId, title, jobId: run.id, ...(run.published?.prUrl ? { prUrl: run.published.prUrl } : {}) });
     stream.current = undefined;
@@ -149,7 +170,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
     save(top, stream);
   }
 
-  const tree = (await api.issueTree(stream.projectId, stream.issueId.split('#')[1])) as Tree;
+  const tree = (await api.issueTree(stream.projectId, asked(stream.issueId))) as Tree;
   stream.items = itemsOf(tree.subs);
   const built = stream.done.map((d) => d.issueId);
   const left = tree.subs.filter((s) => s.open && !built.includes(s.id));
@@ -157,7 +178,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
   const next = left.find((s) => !s.blockedBy.some((b) => waiting.has(b)));
   if (tree.refused || (left.length && !next)) {
     stream.state = 'paused';
-    stream.note = tree.refused ?? `every sub-issue left is blocked by another one left (${left.map((s) => s.id).join(', ')})`;
+    stream.note = tree.refused ?? `every sub-issue left is blocked by another one left (${left.map((s) => s.ref ?? s.id).join(', ')})`;
     save(top, stream);
     await tell(api, stream, say);
     say(`The stream is paused: ${stream.note}. Put the sub-issues right, then: faber next`);
@@ -172,6 +193,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
     project: stream.projectId,
     baseBranch: stream.branch,
     issue: next.id,
+    closes: next.closes,
     report: stream.report,
   });
   stream.current = { issueId: next.id, jobId: run.id };
@@ -179,14 +201,14 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
   stream.note = undefined;
   save(top, stream);
   await tell(api, stream, say);
-  say(`\n=== ${next.id} ${next.title} (${stream.done.length + 1} of ${stream.done.length + left.length}) ===`);
+  say(`\n=== ${next.ref ?? next.id} ${next.title} (${stream.done.length + 1} of ${stream.done.length + left.length}) ===`);
   return true;
 }
 
 async function finish(api: StreamApi, top: string, stream: LocalStream, say: (line: string) => void): Promise<boolean> {
   if (stream.done.some((d) => d.prUrl) && !stream.prUrl) {
-    const number = stream.issueId.split('#')[1];
-    const body = [`Closes #${number}`, '', `Built one sub-issue at a time on a developer's machine (stream \`${stream.id}\`):`, ...stream.done.map((d) => `- ${d.issueId} ${d.title}${d.prUrl ? ` (${d.prUrl})` : ' (nothing to change)'}`)].join('\n');
+    const closes = stream.closes ?? (stream.issueId.includes('#') ? `Closes #${asked(stream.issueId)}` : undefined);
+    const body = [...(closes ? [closes, ''] : []),`Built one sub-issue at a time on a developer's machine (stream \`${stream.id}\`):`, ...stream.done.map((d) => `- ${named(stream, d.issueId)} ${d.title}${d.prUrl ? ` (${d.prUrl})` : ' (nothing to change)'}`)].join('\n');
     try {
       stream.prUrl = stream.report
         ? ((await api.openLocalPullRequest(stream.id, { ticketId: stream.id, project: stream.projectId, branch: stream.branch, baseBranch: stream.baseBranch, title: stream.title, body })) as { url: string }).url

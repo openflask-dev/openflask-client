@@ -48,8 +48,9 @@ export interface LocalRun {
   outcome?: string;
   // Once it ended: whether its branch was pushed, and the pull request it opened.
   published?: { pushed: boolean; prUrl?: string; note?: string };
-  // The issue it works on (owner/repo#n): its pull request closes it.
+  // The issue it works on (the tracker's id), and the line by which its pull request closes it.
   issue?: string;
+  closes?: string;
   report: boolean;
   startedAt: number;
 }
@@ -161,6 +162,7 @@ export interface StartOptions {
   project?: string;
   baseBranch?: string;
   issue?: string;
+  closes?: string;
   report: boolean;
 }
 
@@ -243,6 +245,7 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
     counts: {},
     history: [],
     ...(opts.issue ? { issue: opts.issue } : {}),
+    ...(opts.closes ? { closes: opts.closes } : {}),
     report: opts.report,
     startedAt: Date.now(),
   };
