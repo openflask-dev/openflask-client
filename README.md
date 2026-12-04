@@ -32,10 +32,13 @@ npm link
 # 4. sign in: your browser opens, you sign in as you do to the Faber dashboard
 faber login https://faber.example.com
 
-# 5. connect your coding agents and install the Faber skill
+# 5. download your company's pipelines, roles and checks, for running them on this machine
+faber standards refresh
+
+# 6. connect your coding agents, install the Faber skill and a subagent per role
 faber setup                  # or only some: faber setup claude codex
 
-# 6. check, and see what you can work on
+# 7. check, and see what you can work on
 faber doctor
 faber projects
 ```
