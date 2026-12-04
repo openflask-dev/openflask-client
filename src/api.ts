@@ -105,6 +105,8 @@ export class RestApi implements FactoryApi {
   me = () => this.call('GET', '/me');
   // The company's standards, for running pipelines on this machine. Short wait: a copy is kept here.
   standards = (timeoutMs = 60_000) => this.call('GET', '/standards', undefined, timeoutMs);
+  // What happened in a run on this machine, for Faber's record of it.
+  reportLocalRun = (id: string, run: unknown, events: unknown[], timeoutMs = 60_000) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/events`, { run, events }, timeoutMs);
   streams = () => this.call('GET', '/streams');
   startStream = (project: string, issue: string) => this.call('POST', '/streams', { project, issue });
   // Work on a timetable. Only listing and pausing: running and resuming are done in the dashboard.

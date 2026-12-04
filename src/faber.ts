@@ -18,7 +18,8 @@ import { dropMark, share } from './mark';
 import { reportCommand } from './report';
 import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
-import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type Step } from './run';
+import { flush, queue } from './outbox';
+import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
@@ -119,22 +120,31 @@ function latest(): RestApi {
   });
 }
 
-// What the person's agent is told to do next in a local run.
-function showStep(step: Step): void {
+// Faber is told what the run did, when it is reported; while it cannot be reached, that waits here.
+async function reported(api: RestApi, run: LocalRun): Promise<void> {
+  queue(run);
+  if (!run.report) return;
+  const r = await flush(api);
+  if (r.error) console.error(`(Faber could not be told yet: ${r.error}. It is kept on this machine and sent with your next faber run, next or done.)`);
+}
+
+// What the person's agent is told to do next in a local run. Returns the run.
+function showStep(step: Step): LocalRun {
   for (const line of step.passed) console.log(`  ${line}`);
   const run = step.run;
   if (step.kind === 'ended') {
     console.log(`\nThe run ended: ${run.outcome}.`);
-    if (run.readOnly) return;
+    if (run.readOnly) return run;
     console.log(`Its work is on ${run.branch}. To send it on:\n  git push -u origin ${run.branch}\n  gh pr create --base ${run.baseBranch} --head ${run.branch} --fill`);
-    return;
+    return run;
   }
   if (step.kind === 'merge') {
     console.log(`\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: faber done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`);
-    return;
+    return run;
   }
   const how = step.where === 'subagent' ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.` : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
   console.log(`\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: faber done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`);
+  return run;
 }
 
 async function main(): Promise<void> {
@@ -196,6 +206,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       if (args.includes('--stop')) {
         const stopped = stopRun(process.cwd());
         console.log(`run ${stopped.id} stopped at its last step; ${stopped.branch} keeps what was done`);
+        await reported(api, stopped);
         return;
       }
       const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base']);
@@ -206,7 +217,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
       const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, report });
       console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
-      showStep(nextStep(process.cwd(), got.standards));
+      await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;
     }
     case 'next': {
@@ -214,7 +225,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const run = readRun(top);
       const kept = cachedStandards(config.url);
       if (!run || !kept) throw new Error(run ? 'no standards on this machine: run "faber standards refresh"' : 'no run in this clone: start one with faber run');
-      showStep(nextStep(top, kept.standards));
+      await reported(api, showStep(nextStep(top, kept.standards)));
       return;
     }
     case 'done': {
@@ -224,7 +235,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
       console.log(`${r.run.history.at(-1)!.node}: ${outcome}${r.committed ? ' (committed)' : ''}`);
       const kept = cachedStandards(config.url);
-      if (kept) showStep(nextStep(process.cwd(), kept.standards));
+      await reported(api, kept ? showStep(nextStep(process.cwd(), kept.standards)) : r.run);
       return;
     }
     case 'setup': {
