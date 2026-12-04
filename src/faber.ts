@@ -17,6 +17,8 @@ import { atToIso } from './when';
 import { dropMark, share } from './mark';
 import { reportCommand } from './report';
 import { watchJob } from './watch';
+import { cachedStandards, loadStandards } from './standards';
+import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
@@ -64,6 +66,16 @@ const USAGE = `usage:
   faber schedules pause <id>      stop it; run and resume are done in the dashboard
   faber mcp                         MCP server over stdio
 
+Running a pipeline on this machine (your own agent and model, the company's pipelines):
+  faber run "<task>" [--pipeline <id>] [--project <id>] [--base <branch>] [--report | --no-report]
+                                    start it in the clone you are in, on a branch of its own
+  faber next                        run the checks and say what the next step is
+  faber done <outcome> "<summary>" [--commit "<message>"]
+                                    the step in hand is finished
+  faber run --stop                  end the run here, keeping the branch
+  faber standards [refresh]         the pipelines and roles kept on this machine
+  faber reporting [on|off]          whether local runs are reported to Faber (now: on unless off)
+
 FABER_URL and FABER_TOKEN override what login saved. BROWSER names the
 browser to open.`;
 
@@ -107,6 +119,24 @@ function latest(): RestApi {
   });
 }
 
+// What the person's agent is told to do next in a local run.
+function showStep(step: Step): void {
+  for (const line of step.passed) console.log(`  ${line}`);
+  const run = step.run;
+  if (step.kind === 'ended') {
+    console.log(`\nThe run ended: ${run.outcome}.`);
+    if (run.readOnly) return;
+    console.log(`Its work is on ${run.branch}. To send it on:\n  git push -u origin ${run.branch}\n  gh pr create --base ${run.baseBranch} --head ${run.branch} --fill`);
+    return;
+  }
+  if (step.kind === 'merge') {
+    console.log(`\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: faber done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`);
+    return;
+  }
+  const how = step.where === 'subagent' ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.` : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
+  console.log(`\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: faber done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`);
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const config = loadConfig();
@@ -137,12 +167,68 @@ async function main(): Promise<void> {
         lasts = `\nsigned in until ${login.idleDays} days pass without use, and ${login.maxDays} days at most`;
       }
       const me = (await new RestApi(url, token).me()) as { email?: string } | null;
-      const path = saveConfig({ url, token });
+      const path = saveConfig({ url, token, reporting: config.reporting });
       console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})${lasts}`);
       return;
     }
+    case 'standards': {
+      const kept = args[0] === 'refresh' ? null : cachedStandards(config.url);
+      const got = kept ? { standards: kept.standards, fresh: false, fetchedAt: kept.fetchedAt } : await loadStandards(api, config.url, { waitMs: 60_000 });
+      const s = got.standards;
+      console.log(`${got.fresh ? 'fetched' : 'kept'} ${new Date(got.fetchedAt).toLocaleString()} from ${config.url} (version ${s.version})`);
+      for (const p of s.pipelines) console.log(`  ${p.id.padEnd(16)} ${p.name}${p.useWhen ? ` - ${p.useWhen}` : ''}`);
+      console.log(`roles: ${s.roles.map((r) => r.id).join(', ')}
+repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
+      if (got.fresh) console.log('Run "faber setup" to bring the subagents in your agent up to date with the roles.');
+      return;
+    }
+    case 'reporting': {
+      if (args[0] !== 'on' && args[0] !== 'off') {
+        console.log(`reporting is ${config.reporting ? 'on: local runs show in Faber' : 'off: local runs send nothing'}
+  faber reporting on|off`);
+        return;
+      }
+      saveConfig({ url: config.url, token: config.token, reporting: args[0] === 'on' });
+      console.log(args[0] === 'on' ? 'reporting on: local runs show in Faber, and wait on this machine while it cannot be reached' : 'reporting off: local runs send nothing to Faber');
+      return;
+    }
+    case 'run': {
+      if (args.includes('--stop')) {
+        const stopped = stopRun(process.cwd());
+        console.log(`run ${stopped.id} stopped at its last step; ${stopped.branch} keeps what was done`);
+        return;
+      }
+      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base']);
+      const task = rest.join(' ').trim();
+      if (!task) throw new Error('usage: faber run "<task>" [--pipeline <id>]');
+      const got = await loadStandards(api, config.url);
+      if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
+      const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
+      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, report });
+      console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
+      showStep(nextStep(process.cwd(), got.standards));
+      return;
+    }
+    case 'next': {
+      const top = cloneTop(process.cwd());
+      const run = readRun(top);
+      const kept = cachedStandards(config.url);
+      if (!run || !kept) throw new Error(run ? 'no standards on this machine: run "faber standards refresh"' : 'no run in this clone: start one with faber run');
+      showStep(nextStep(top, kept.standards));
+      return;
+    }
+    case 'done': {
+      const { rest, flags } = options(args, ['commit']);
+      const [outcome, ...words] = rest;
+      if (!outcome) throw new Error('usage: faber done <outcome> "<what was done>"');
+      const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
+      console.log(`${r.run.history.at(-1)!.node}: ${outcome}${r.committed ? ' (committed)' : ''}`);
+      const kept = cachedStandards(config.url);
+      if (kept) showStep(nextStep(process.cwd(), kept.standards));
+      return;
+    }
     case 'setup': {
-      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { hooks: !args.includes('--no-hooks') });
+      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { hooks: !args.includes('--no-hooks'), standards: cachedStandards(config.url)?.standards ?? null });
       if (!results.length) console.log('no coding agent found; name one: faber setup opencode|claude|codex|cursor');
       for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
       if (results.length) console.log('\nRestart the agent to see the Faber tools.');

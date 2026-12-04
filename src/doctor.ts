@@ -1,5 +1,7 @@
 // `faber doctor`: what is set up and what is missing, for a person or the agent helping them.
 // `faber setup`: connects Faber to the coding agents on this computer.
+import type { Standards } from './standards';
+import { installSubagents } from './subagents';
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AGENTS, AGENT_IDS, hasSkill, linkSkill, onPath, type Agent } from './agents';
@@ -87,7 +89,7 @@ export interface SetupResult {
 }
 
 // Connects the named agents, or all that are installed. An existing "faber" server is kept as it is.
-export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, options: { hooks?: boolean } = {}): SetupResult[] {
+export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, options: { hooks?: boolean; standards?: Standards | null } = {}): SetupResult[] {
   const unknown = names.filter((n) => !(AGENT_IDS as readonly string[]).includes(n));
   if (unknown.length) throw new Error(`unknown agent "${unknown[0]}" (one of: ${AGENT_IDS.join(', ')})`);
   const command = commandCheck(env);
@@ -105,7 +107,14 @@ export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, opt
         const added = installHooks(a.id, env);
         progress = `, progress hooks ${added === 'added' ? 'installed' : 'already there'}${added === 'added' && a.id === 'codex' ? ' (trust them with /hooks in Codex)' : ''}`;
       }
-      return { agent: a.name, ok: true, detail: `${before ? 'already connected' : 'connected'}, skill ${skill === 'linked' ? 'installed' : 'already there'}${progress}` };
+      // Subagents for the steps of a local run that need a fresh context, from the standards kept here.
+      const subs = options.standards ? installSubagents(a.id, options.standards, env) : null;
+      const roles = !options.standards
+        ? ', no Faber subagents yet (run "faber standards refresh", then setup again)'
+        : subs
+          ? `, Faber subagents ${subs.written ? `written (${subs.written})` : 'up to date'}${subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : ''}`
+          : ', no subagents in this agent (fresh steps run in the main conversation)';
+      return { agent: a.name, ok: true, detail: `${before ? 'already connected' : 'connected'}, skill ${skill === 'linked' ? 'installed' : 'already there'}${progress}${roles}` };
     } catch (e) {
       return { agent: a.name, ok: false, detail: (e as Error).message };
     }

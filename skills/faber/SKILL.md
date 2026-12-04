@@ -1,6 +1,6 @@
 ---
 name: faber
-description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request. Use when the user asks to delegate, hand off or send a task to Faber, to complete or finish with Faber work they started themselves, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
+description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request, or run one of the company's Faber pipelines here on this machine. Use when the user asks to delegate, hand off or send a task to Faber, to run a Faber pipeline locally or follow the company's pipeline themselves, to complete or finish with Faber work they started themselves, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
 ---
 
 # Working with Faber
@@ -50,6 +50,31 @@ To have it only checked, with no changes by Faber, use `verify` with the same `d
 4. Pass `issue` when the task comes from one. Leave `pipeline` out unless the user wants a specific
    one (`pipelines` lists them).
 5. Tell the user the job id.
+
+## Run a pipeline here
+
+When the user wants to do the work here, on this machine, the company's way ("run it locally", "use
+the standard pipeline here", "do it the Faber way"), run a Faber pipeline locally. The pipeline,
+the role instructions and the checks come from Faber; the work happens in this conversation and
+in subagents, with this machine's model. Nothing runs on Faber's servers.
+
+1. In the user's clone, run `faber run "<task>"` (add `--pipeline <id>` if they named one; `faber
+   standards` lists them). It makes a branch of its own and says what the first step is.
+2. Do the step as it says:
+   - "Run it here": read `.faber-run/STEP.md` and do it with the user, as you normally work. Show
+     what you do; they can steer at any point.
+   - "Run it with the subagent faber-<role>": hand the step to that subagent, giving it the path of
+     `.faber-run/STEP.md`. It has a fresh context, which is what keeps a review independent. When it
+     returns, tell the user what it found. Without subagents, do it here yourself, judging the work
+     afresh.
+   - A merge step: the user merges on GitHub with their own access; then record what happened.
+3. When the step is done, `faber done <outcome> "<one sentence>"`. It commits what the step changed,
+   runs the checks the pipeline asks for (their output is shown) and says what is next.
+4. Repeat until it says the run ended. Then tell the user the outcome and how to send the work on.
+
+Do only the step in hand: the pipeline decides the order and the loops. If the user wants to stop,
+`faber run --stop`. Whether the run is reported to Faber is the user's setting (`faber reporting`);
+it is not yours to change.
 
 ## Doing steps yourselves
 

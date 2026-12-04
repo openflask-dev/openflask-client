@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path';
 export interface ClientConfig {
   url: string;
   token?: string;
+  // Whether local runs are reported to the server (on unless turned off).
+  reporting?: boolean;
 }
 
 export const configPath = (env: NodeJS.ProcessEnv = process.env): string =>
@@ -20,7 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ClientConfig {
   const url = env.FABER_URL ?? saved.url ?? '';
   // A saved token belongs to the server it was saved for.
   const savedToken = !env.FABER_URL || env.FABER_URL === saved.url ? saved.token : undefined;
-  return { url, token: env.FABER_TOKEN ?? savedToken };
+  return { url, token: env.FABER_TOKEN ?? savedToken, reporting: env.FABER_REPORTING ? env.FABER_REPORTING !== 'off' : saved.reporting !== false };
 }
 
 export function saveConfig(config: ClientConfig, env: NodeJS.ProcessEnv = process.env): string {
