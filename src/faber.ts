@@ -18,7 +18,7 @@ import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
-import { readIssue } from './issue';
+import { issueNamedIn, readIssue } from './issue';
 import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -230,8 +230,18 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const got = await loadStandards(api, config.url);
       if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
-      // An issue is the task; words given with it are added to it.
-      const issue = flags.issue ? await readIssue(api, got.standards, process.cwd(), flags.issue, flags.project) : undefined;
+      // An issue is the task; words given with it are added to it. A task that opens with "fix issue #61" names its
+      // issue too, so that the pull request closes it even when nobody said --issue.
+      const named = flags.issue ? undefined : issueNamedIn(said);
+      const issue = flags.issue
+        ? await readIssue(api, got.standards, process.cwd(), flags.issue, flags.project)
+        : named
+          ? await readIssue(api, got.standards, process.cwd(), named, flags.project).catch((e: Error) => {
+              console.error(`(${e.message}: the run goes on without it, and its pull request will not close it)`);
+              return undefined;
+            })
+          : undefined;
+      if (issue) console.log(`issue ${issue.id}: its pull request will close it`);
       const task = [issue?.text, said].filter(Boolean).join('\n\n');
       const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, issue: issue?.id, report });
       console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);

@@ -13,7 +13,12 @@ export interface Issue {
   text: string;
 }
 
-const compose = (title: string, body: string, comments: string[]): string => [title, body, ...comments].filter(Boolean).join('\n\n').trim();
+// The issue a task says it is about, when it opens by saying so ("Fix issue #61: ...", "resolve #7"). An issue only
+// mentioned further on is not taken, so that nothing is closed that was merely referred to.
+export const issueNamedIn = (task: string): string | undefined =>
+  /^\s*(?:fix(?:es)?|resolves?|closes?|implement)\s+(?:the\s+)?(?:github\s+)?(?:(?:issue|bug)\s+#?|#)(\d+)\b/i.exec(task)?.[1];
+
+const compose =(title: string, body: string, comments: string[]): string => [title, body, ...comments].filter(Boolean).join('\n\n').trim();
 
 export async function readIssue(api: Pick<RestApi, 'issue'>, standards: Standards, directory: string, wanted: string, project?: string): Promise<Issue> {
   const repo = repositoryOf(cloneTop(directory), standards, project);
