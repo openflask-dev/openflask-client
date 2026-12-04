@@ -67,6 +67,10 @@ implement something and it is not clear which, ask once: "Here with me, or on Fa
    When the work comes from an issue, always pass it: `faber run --issue <number>` (words added
    after it are kept with it). The issue and its comments become the task, and merging the pull
    request closes it. Do not copy the issue's text in yourself instead.
+   A parent issue with sub-issues, done here, is a stream: `faber run --stream <number>`. It runs the
+   sub-issues one after another; carry on with each step it prints, without asking between them, until
+   it gives the final pull request or says it is paused. If paused, tell the user why; `faber next
+   --accept` is theirs to decide. Merging into the stream branch and closing sub-issues is part of it.
 2. Do the step as it says:
    - "Run it here": read `.faber-run/STEP.md` and do it with the user, as you normally work. Show
      what you do; they can steer at any point.

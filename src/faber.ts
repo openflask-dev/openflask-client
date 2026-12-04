@@ -19,6 +19,7 @@ import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
 import { issueNamedIn, readIssue } from './issue';
+import { advance, readStream, startStream, stopStream } from './localStream';
 import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -65,7 +66,9 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
   faber run "<task>" [--issue <number>] [--pipeline <id>] [--project <id>] [--base <branch>]
             [--report | --no-report]
                                     start it in the clone you are in, on a branch of its own
-  faber next                        run the checks and say what the next step is
+  faber run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
+  faber next [--accept]             run the checks and say what the next step is; --accept merges a paused
+                                    stream step as you have put it right
   faber done <outcome> "<summary>" [--commit "<message>"]
                                     the step in hand is finished
   faber run --stop                  end the run here, keeping the branch
@@ -135,6 +138,19 @@ async function reported(api: RestApi, run: LocalRun): Promise<void> {
   if (!run.report) return;
   const r = await flush(api);
   if (r.error) console.error(`(Faber could not be told yet: ${r.error}. It is kept on this machine and sent with your next faber run, next or done.)`);
+}
+
+// A run that was a stream's step has ended: the stream moves on, to its next sub-issue or its end.
+async function onward(api: RestApi, run: LocalRun, accept = false): Promise<void> {
+  const stream = readStream(cloneTop(process.cwd()));
+  if (!stream || stream.state === 'done' || run.node || (stream.current && stream.current.jobId !== run.id)) return;
+  const standards = cachedStandards(loadConfig().url)?.standards;
+  if (!standards) throw new Error('no standards on this machine: run "faber standards refresh"');
+  if (await advance(api, standards, process.cwd(), console.log, accept)) {
+    const step = showStep(nextStep(process.cwd(), standards));
+    await reported(api, step);
+    await onward(api, step);
+  }
 }
 
 // What the person's agent is told to do next in a local run. Returns the run.
@@ -218,18 +234,27 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       if (args.includes('--stop')) {
         const stopped = stopRun(process.cwd());
         console.log(`run ${stopped.id} stopped at its last step; ${stopped.branch} keeps what was done`);
+        await stopStream(api, process.cwd(), console.log);
         await reported(api, stopped);
         return;
       }
-      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base', 'issue']);
+      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base', 'issue', 'stream']);
       // A mistyped option must not become the task.
       const unknown = rest.find((a) => a.startsWith('--'));
       if (unknown) throw new Error(`unknown option "${unknown}" for faber run (faber --help lists them)`);
       const said = rest.join(' ').trim();
-      if (!said && !flags.issue) throw new Error('usage: faber run "<task>" | --issue <number> [--pipeline <id>]');
+      if (!said && !flags.issue && !flags.stream) throw new Error('usage: faber run "<task>" | --issue <number> | --stream <parent issue> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
       if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
+      if (flags.stream) {
+        if (await startStream(api, got.standards, { directory: process.cwd(), issue: flags.stream, project: flags.project, pipeline: flags.pipeline, report }, console.log)) {
+          const step = showStep(nextStep(process.cwd(), got.standards));
+          await reported(api, step);
+          await onward(api, step);
+        }
+        return;
+      }
       // An issue is the task; words given with it are added to it. A task that opens with "fix issue #61" names its
       // issue too, so that the pull request closes it even when nobody said --issue.
       const named = flags.issue ? undefined : issueNamedIn(said);
@@ -262,8 +287,17 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const top = cloneTop(process.cwd());
       const run = readRun(top);
       const kept = cachedStandards(config.url);
-      if (!run || !kept) throw new Error(run ? 'no standards on this machine: run "faber standards refresh"' : 'no run in this clone: start one with faber run');
-      await reported(api, showStep(nextStep(top, kept.standards)));
+      if (!kept) throw new Error('no standards on this machine: run "faber standards refresh"');
+      const stream = readStream(top);
+      if (!run) {
+        // A stream with no run yet in hand (it could not start one, say) tries again.
+        if (stream && stream.state !== 'done' && (await advance(api, kept.standards, top, console.log))) await reported(api, showStep(nextStep(top, kept.standards)));
+        else if (!stream) throw new Error('no run in this clone: start one with faber run');
+        return;
+      }
+      const now = showStep(nextStep(top, kept.standards));
+      await reported(api, now);
+      await onward(api, now, args.includes('--accept'));
       return;
     }
     case 'done': {
@@ -273,7 +307,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
       console.log(`${r.run.history.at(-1)!.node}: ${outcome}${r.committed ? ' (committed)' : ''}`);
       const kept = cachedStandards(config.url);
-      await reported(api, kept ? showStep(nextStep(process.cwd(), kept.standards)) : r.run);
+      const now = kept ? showStep(nextStep(process.cwd(), kept.standards)) : r.run;
+      await reported(api, now);
+      await onward(api, now);
       return;
     }
     case 'setup': {
