@@ -54,7 +54,7 @@ export async function handOver(api: HandApi, directory: string, what?: string): 
   // Never forced: if the repository's branch has other commits, that is for the person to settle.
   if (commits) runGit(top, 'push', '--quiet', '-u', 'origin', `HEAD:refs/heads/${run.branch}`);
   const task = [run.task, ...(what?.trim() ? [`\n\nWhat is left, as the person handing it over puts it: ${what.trim()}`] : [])].join('');
-  const r = (await api.handOverLocalRun(run.id, { project: run.project, task, pipeline, baseBranch: run.baseBranch, ...(commits ? { branch: run.branch } : {}), at, counts, visits, ticketId: run.ticketId, context: contextOf(top) })) as { jobId: string; ticketId: string };
+  const r = (await api.handOverLocalRun(run.id, { project: run.project, task, pipeline, baseBranch: run.baseBranch, ...(commits ? { branch: run.branch } : {}), at, counts, visits, ticketId: run.ticketId, ...(run.issue ? { issue: run.issue } : {}), context: contextOf(top) })) as { jobId: string; ticketId: string };
   const ended = handedOver(top, run, `handed to Faber as job ${r.jobId}`);
   queue(ended);
   if (ended.report) await flush(api).catch(() => undefined);

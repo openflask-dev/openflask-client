@@ -165,7 +165,7 @@ export interface StartOptions {
 }
 
 // The repository this clone is, among those the standards know.
-function repositoryOf(top: string, standards: Standards, wanted?: string): Standards['repositories'][number] {
+export function repositoryOf(top: string, standards: Standards, wanted?: string): Standards['repositories'][number] {
   const origin = tryGit(top, 'config', '--get', 'remote.origin.url');
   const theirs = origin ? remoteRepo(origin)?.toLowerCase() : undefined;
   const found = wanted

@@ -18,6 +18,7 @@ import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
+import { readIssue } from './issue';
 import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -61,7 +62,8 @@ const USAGE = `usage:
   faber mcp                         MCP server over stdio
 
 Running a pipeline on this machine (your own agent and model, the company's pipelines):
-  faber run "<task>" [--pipeline <id>] [--project <id>] [--base <branch>] [--report | --no-report]
+  faber run "<task>" [--issue <number>] [--pipeline <id>] [--project <id>] [--base <branch>]
+            [--report | --no-report]
                                     start it in the clone you are in, on a branch of its own
   faber next                        run the checks and say what the next step is
   faber done <outcome> "<summary>" [--commit "<message>"]
@@ -217,13 +219,16 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         await reported(api, stopped);
         return;
       }
-      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base']);
-      const task = rest.join(' ').trim();
-      if (!task) throw new Error('usage: faber run "<task>" [--pipeline <id>]');
+      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base', 'issue']);
+      const said = rest.join(' ').trim();
+      if (!said && !flags.issue) throw new Error('usage: faber run "<task>" | --issue <number> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
       if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
-      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, report });
+      // An issue is the task; words given with it are added to it.
+      const issue = flags.issue ? await readIssue(api, got.standards, process.cwd(), flags.issue, flags.project) : undefined;
+      const task = [issue?.text, said].filter(Boolean).join('\n\n');
+      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, issue: issue?.id, report });
       console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;

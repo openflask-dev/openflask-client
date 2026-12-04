@@ -11,7 +11,9 @@ import type { Standards } from './standards';
 // What the pull request says: what was asked, how it went, and what the review said.
 function body(run: LocalRun): string {
   const steps = run.history.map((h) => `- ${h.node}${h.visit > 1 ? ` (round ${h.visit})` : ''}: ${h.outcome}${h.summary ? `: ${h.summary.split('\n')[0].slice(0, 200)}` : ''}`);
-  return [`Built on a developer's machine with Faber's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
+  // GitHub closes the issue when this merges: by number for one of the same repository.
+  const closes = !run.issue ? [] : [`Closes ${run.repo && run.issue.toLowerCase().startsWith(`${run.repo.toLowerCase()}#`) ? run.issue.slice(run.issue.indexOf('#')) : run.issue}`, ''];
+  return [...closes, `Built on a developer's machine with Faber's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
 }
 
 export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, directory: string, standards: Standards | null): Promise<LocalRun | null> {

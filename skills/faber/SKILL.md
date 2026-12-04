@@ -64,6 +64,9 @@ implement something and it is not clear which, ask once: "Here with me, or on Fa
 
 1. In the user's clone, run `faber run "<task>"` (add `--pipeline <id>` if they named one; `faber
    standards` lists them). It makes a branch of its own and says what the first step is.
+   When the work comes from an issue, always pass it: `faber run --issue <number>` (words added
+   after it are kept with it). The issue and its comments become the task, and merging the pull
+   request closes it. Do not copy the issue's text in yourself instead.
 2. Do the step as it says:
    - "Run it here": read `.faber-run/STEP.md` and do it with the user, as you normally work. Show
      what you do; they can steer at any point.
