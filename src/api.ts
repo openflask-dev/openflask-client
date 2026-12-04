@@ -119,6 +119,8 @@ export class RestApi implements FactoryApi {
     const all = (await this.call('GET', '/pipelines')) as Array<{ choosable?: boolean }>;
     return all.filter((p) => p.choosable);
   };
+  // An issue of a repository, with its comments, as the task of a run here.
+  issue = (project: string, issue: string) => this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}`, undefined, 15_000);
   list = () => this.call('GET', '/jobs');
   status = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}`);
   result = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/result`);
