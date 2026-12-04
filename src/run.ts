@@ -46,6 +46,8 @@ export interface LocalRun {
   counts: Record<string, number>;
   history: Entry[];
   outcome?: string;
+  // Once it ended: whether its branch was pushed, and the pull request it opened.
+  published?: { pushed: boolean; prUrl?: string; note?: string };
   report: boolean;
   startedAt: number;
 }
@@ -497,7 +499,7 @@ export function handedOver(top: string, run: LocalRun, note: string): LocalRun {
 // How many commits the run's branch has beyond its base.
 export const commitsOf = (top: string, run: Pick<LocalRun, 'baseBranch'>): number => Number(tryGit(top, 'rev-list', '--count', `origin/${run.baseBranch}..HEAD`) ?? 0);
 
-export { git as runGit, tryGit as runTryGit };
+export { git as runGit, tryGit as runTryGit, saveRun as saveRunFile };
 
 // A run carried on here from where a job on Faber's servers was stopped: its task, pipeline and step, with what its
 // steps so far count for the pipeline's limits.

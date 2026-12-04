@@ -17,6 +17,7 @@ import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
+import { publish } from './publish';
 import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
@@ -117,6 +118,17 @@ function latest(): RestApi {
 
 // Faber is told what the run did, when it is reported; while it cannot be reached, that waits here.
 async function reported(api: RestApi, run: LocalRun): Promise<void> {
+  // Ended: its branch is pushed and its pull request opened, as the way it ended says.
+  if (!run.node && !run.published && run.outcome) {
+    const done = await publish(api, process.cwd(), cachedStandards(loadConfig().url)?.standards ?? null);
+    if (done?.published) {
+      run = done;
+      const p = done.published;
+      if (p.prUrl) console.log(`Pull request: ${p.prUrl}`);
+      else if (p.pushed) console.log(`Pushed ${done.branch}.`);
+      if (p.note) console.log(`(${p.note}. To open it yourself: gh pr create --base ${done.baseBranch} --head ${done.branch} --fill)`);
+    }
+  }
   queue(run);
   if (!run.report) return;
   const r = await flush(api);
@@ -130,7 +142,8 @@ function showStep(step: Step): LocalRun {
   if (step.kind === 'ended') {
     console.log(`\nThe run ended: ${run.outcome}.`);
     if (run.readOnly) return run;
-    console.log(`Its work is on ${run.branch}. To send it on:\n  git push -u origin ${run.branch}\n  gh pr create --base ${run.baseBranch} --head ${run.branch} --fill`);
+    if (run.published?.prUrl) console.log(`Its pull request: ${run.published.prUrl}`);
+    else if (!run.published) console.log(`Its work is on ${run.branch}.`);
     return run;
   }
   if (step.kind === 'merge') {

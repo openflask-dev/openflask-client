@@ -99,6 +99,8 @@ export class RestApi implements FactoryApi {
   // The company's standards, for running pipelines on this machine. Short wait: a copy is kept here.
   standards = (timeoutMs = 60_000) => this.call('GET', '/standards', undefined, timeoutMs);
   // What happened in a run on this machine, for Faber's record of it.
+  // Opens the pull request of a run on this machine, from the branch it pushed; Faber then follows it.
+  openLocalPullRequest = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/pull-request`, body, 30_000);
   // Hands a run on this machine to Faber, which carries it on at its step.
   handOverLocalRun = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/hand-over`, body, 120_000);
   // Stops a running job so that it is carried on here.

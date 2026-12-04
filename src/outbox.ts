@@ -17,6 +17,7 @@ interface Event {
   summary: string;
   at: number;
   next: string | null;
+  prUrl?: string;
 }
 
 interface Outbox {
@@ -46,7 +47,7 @@ function eventsOf(run: LocalRun): Event[] {
       next: run.history[i + 1]?.node ?? run.node ?? null,
     };
   });
-  return run.node ? steps : [...steps, { seq: steps.length + 1, kind: 'end', node: run.history.at(-1)?.node ?? '', visit: 0, outcome: run.outcome ?? 'stopped', summary: '', at: Date.now(), next: null }];
+  return run.node ? steps : [...steps, { seq: steps.length + 1, kind: 'end', node: run.history.at(-1)?.node ?? '', visit: 0, outcome: run.outcome ?? 'stopped', summary: '', at: Date.now(), next: null, ...(run.published?.prUrl ? { prUrl: run.published.prUrl } : {}) }];
 }
 
 // Brings the run's outbox up to date with what it has done. Nothing for a run that is not reported.

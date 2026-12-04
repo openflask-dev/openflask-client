@@ -35,6 +35,8 @@ export interface Standards {
   pipelines: Array<{ id: string; name: string; description: string; useWhen: string; takes: string; spec: PipelineSpec }>;
   roles: Array<{ id: string; label: string; description: string; instructions: string; skills: Array<{ id: string; body: string }>; shell: boolean }>;
   checks: { alwaysProtected: string[]; secretPattern: string };
+  // What each way of ending does to the repository (missing from standards kept before it was sent).
+  outcomes?: Record<string, { push: boolean; pr: boolean }>;
   repositories: Array<{ id: string; repoUrl: string; defaultBranch: string; checkCommand: string; protectedPaths: string[]; setup?: string }>;
 }
 
