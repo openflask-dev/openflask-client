@@ -85,37 +85,28 @@ It always says which it did. To start from the base branch despite your work, yo
 (`--fresh`). The terminal does the same: `faber start <project> "what is left"` in your clone, or
 `faber finish <project> "what is left"`, which refuses to start anything new.
 
-## Run steps yourself
+## Run a pipeline on your machine
 
-A pipeline step can be yours: you do it with your agent on your machine, and Faber does the rest.
+Any of your company's pipelines runs on your own machine too, with your own agent and model. The
+pipelines, role instructions, skills and check rules come from Faber and are kept on your machine,
+so a run works even when Faber cannot be reached.
 
 ```
-You:    "Work on this through Faber, I'll build it."
-Agent:  starts the job, takes your step (switches your clone to the job's branch)
-        ... you work together ...
-You:    "Submit it."
-Faber:  checks and reviews exactly that commit; findings come back to you
+You:    "Do this here, the company's way."
+Agent:  faber run "Add a pricing page"           # a branch of its own, and the first step
+        ... builds with you in the conversation; a review runs in a fresh subagent ...
+        faber done done "Added the pricing page"  # commits, runs the checks, says what is next
 ```
 
-In a terminal:
-
-```sh
-faber start web-app "Add a pricing page" --mine build     # or --pipeline planned --mine plan,build
-cd ~/code/web-app && faber take <job>                     # switches branch, writes .faber-run/
-git commit -am "Add the pricing page"
-faber submit <job> "added the pricing page"               # pushes and submits that commit
-faber wait <job>                                          # passed, or back to you with findings
-```
-
-Work moves both ways: `faber take <job>` also takes over a step Faber is running (its agent stops
-and its work stays on the branch), and `faber hand-back <job> "fix the findings"` has Faber do the
-next round from what you committed.
-
-While you hold a step, `faber setup`'s hooks show your team what you are doing: tool and file names,
-changed files and commits, never file contents, command output or prompts. `faber share on <job>`
-also sends your prompts and your agent's replies. `faber setup --no-hooks` installs none.
-
-A follow-up can be yours too: `faber followup <job> "<message>" --mine build`.
+- Steps that continue the conversation (build) run with you in the main conversation; steps that start
+  fresh (a review) run in a subagent per role, which `faber setup` installs (Claude Code, OpenCode).
+- The checks (protected paths, secrets, the repository's check command) run in your clone, and you see
+  their output.
+- `faber reporting on|off`: on, the run shows in Faber, marked local; what happens while Faber cannot be
+  reached is sent later. Off, nothing is sent.
+- `faber finish <project> "<what is left>"` in a run hands it to Faber, which carries it on at its step.
+  `faber pull <job>` stops a job on Faber and carries it on here.
+- `faber standards refresh` takes the latest pipelines; `faber run --stop` ends a run, keeping its branch.
 
 While Faber works, `faber watch <job>` follows it in your terminal and `faber say <job> "<message>"`
 sends its agent a message.
@@ -129,8 +120,10 @@ sends its agent a message.
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
 | `faber start <project> "<task>"` / `finish <project> "<what is left>"` | Give work to Faber from your clone: finishes yours, or starts new |
-| `faber take <job>` / `stage <job>` / `submit <job> "<summary>"` / `release <job>` / `hand-back <job> "<note>"` | Run a step yourself |
-| `faber watch <job>` / `say <job> "<message>"` / `share on\|off <job>` | Follow Faber's agent, tell it something, share your own conversation |
+| `faber run "<task>"` / `next` / `done <outcome> "<summary>"` / `run --stop` | Run a pipeline on your machine |
+| `faber pull <job>` | Carry a job on Faber on here |
+| `faber standards [refresh]` / `reporting [on\|off]` | The pipelines kept here; whether local runs are reported |
+| `faber watch <job>` / `say <job> "<message>"` | Follow Faber's agent, tell it something |
 | `faber verify <project> <branch> "<what it does>"` | Have a branch you pushed checked |
 | `faber list` / `status <job>` / `result <job>` | Follow jobs |
 | `faber wait <job>` | Wait until it ends |

@@ -11,11 +11,8 @@ import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
-import { handBack, stageNotes, submitStage, takeStage, type Stage } from './stage';
 import { giveToFaber } from './finish';
 import { atToIso } from './when';
-import { dropMark, share } from './mark';
-import { reportCommand } from './report';
 import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
@@ -28,11 +25,11 @@ const USAGE = `usage:
   faber login [url]                 sign in through your browser
   faber login <url> --token         use a token made in the dashboard instead (CI, no browser)
   faber logout | whoami
-  faber setup [agent...] [--no-hooks]
+  faber setup [agent...]
                                     connect your coding agents (opencode, claude, codex, cursor)
   faber doctor [--json]             what is set up and what is missing
   faber projects
-  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--mine <steps>] [--fresh]
+  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--fresh]
               [--in <15m> | --at <16:00>]
                                     from this clone: work of yours committed here is finished by
                                     Faber, with none it is a new job. --fresh: leave your work out.
@@ -45,20 +42,14 @@ const USAGE = `usage:
                                     change when it starts
   faber finish <project> "<what is left>" [--base <branch>]
                                     the same, but only to finish what you committed here
-  faber take <job>                  take your step, in your clone
-  faber stage <job>                 what your step asks for
-  faber submit <job> "<summary>" [--outcome <o>] [--output <file>] [--keep-protected]
-  faber release <job>               give your step up
-  faber share on|off <job>          also send your conversation while you hold a step (off at first)
   faber watch <job>                 follow what Faber's agent says and does
   faber say <job> "<message>"       send a message to the agent Faber is running
-  faber hand-back <job> "<note>"    have Faber carry on instead, with what you committed
   faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
                                     check a branch you pushed; "retry" checks it again
   faber list | status <job> | result <job> | retry <job> | cancel <job>
   faber wait <job>                  wait until it ends
   faber checkout <job> [--print]    get its branch into the clone you are in
-  faber followup <job> "<message>" [--mine <steps>]
+  faber followup <job> "<message>"
                                     more work on the same branch and PR
   faber stop <job>                  end the run, keep the work
   faber merge <job> [--how <request>]
@@ -253,7 +244,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     }
     case 'setup': {
-      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { hooks: !args.includes('--no-hooks'), standards: cachedStandards(config.url)?.standards ?? null });
+      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { standards: cachedStandards(config.url)?.standards ?? null });
       if (!results.length) console.log('no coding agent found; name one: faber setup opencode|claude|codex|cursor');
       for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
       if (results.length) console.log('\nRestart the agent to see the Faber tools.');
@@ -281,14 +272,13 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     case 'start':
     case 'finish': {
-      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'mine', 'in', 'at']);
+      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'in', 'at']);
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
       if (!project || !prompt) throw new Error(`usage: faber ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
-      const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
       if (flags.in && flags.at) throw new Error('say when with --in or --at, not both');
-      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, mine, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
-      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `faber queue     faber unschedule ${r.jobId}` : mine?.length ? `faber take ${r.jobId}     (in your clone of the repository)` : `faber wait ${r.jobId}`}`);
+      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
+      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `faber queue     faber unschedule ${r.jobId}` : `faber wait ${r.jobId}`}`);
       return;
     }
     // Starts that were asked for at a time, waiting in the Queue.
@@ -354,10 +344,6 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     case 'wait': {
       const r = await waitForJob(api, job(), 24 * 3600_000, 5000, (phase) => console.error(`  ${phase}`));
-      if (r.yourStep) {
-        console.log(`${r.jobId}  your step: ${r.yourStep}${r.reason ? `\n${r.reason}` : ''}\n  faber take ${r.jobId}`);
-        return;
-      }
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
       // `taken-over` is a plan waiting, a branch that passed, or work that needs a person: only the task knows which.
       const handed = r.phase === 'taken-over' ? (((await api.task(job()).catch(() => null)) as { state?: string } | null)?.state ?? '') : '';
@@ -377,12 +363,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     }
     case 'followup': {
-      const { rest, flags } = options(args.slice(1), ['mine']);
+      const rest = args.slice(1);
       const message = rest.join(' ').trim();
       if (!message) throw new Error('usage: faber followup <job> "<message>"');
-      const mine = flags.mine?.split(',').map((s) => s.trim()).filter(Boolean);
-      const r = (await api.followUp(job(), message, mine)) as { jobId: string };
-      console.log(`follow-up queued as job ${r.jobId}\n  ${mine?.length ? `faber wait ${r.jobId}, then faber take ${r.jobId}` : `faber status ${r.jobId}`}`);
+      const r = (await api.followUp(job(), message)) as { jobId: string };
+      console.log(`follow-up queued as job ${r.jobId}\n  faber status ${r.jobId}`);
       return;
     }
     case 'merge': {
@@ -425,48 +410,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       } else throw new Error('usage: faber schedules [pause <id>]');
       return;
     }
-    case 'take': {
-      const t = await takeStage(new RestApi(config.url, config.token), job(), process.cwd());
-      console.log(`your step: ${t.node} on ${t.branch}${t.reason ? `\n${t.reason}` : ''}\nread ${t.read}`);
-      for (const note of t.notes) console.log(`note: ${note}`);
-      return;
-    }
-    case 'stage': {
-      const stage = (await api.stage(job())) as Stage;
-      console.log(`${stage.holder ? `with ${stage.holder.name}` : 'released'}\n\n${stageNotes(stage)}`);
-      return;
-    }
-    case 'submit': {
-      const keep = args.includes('--keep-protected');
-      const { rest, flags } = options(args.filter((a) => a !== '--keep-protected'), ['outcome', 'output']);
-      const summary = rest.slice(1).join(' ').trim();
-      if (!summary) throw new Error('usage: faber submit <job> "<what you did>"');
-      const output = flags.output ? readFileSync(flags.output, 'utf8') : undefined;
-      const r = await submitStage(new RestApi(config.url, config.token), job(), process.cwd(), { summary, outcome: flags.outcome, output, keepProtected: keep });
-      console.log(`submitted ${r.submitted}${r.sha ? ` at ${r.sha.slice(0, 7)}` : ''}\n  faber wait ${job()}`);
-      return;
-    }
-    case 'hand-back': {
-      const r = await handBack(new RestApi(config.url, config.token), job(), process.cwd(), args.slice(1).join(' ').trim());
-      console.log(`Faber now runs ${r.handed}${r.pushed ? ', from what you pushed' : ''}\n  faber wait ${job()}`);
-      return;
-    }
-    case 'release':
-      await api.release(job());
-      dropMark(process.cwd(), job());
-      console.log(`released the step of job ${job()}`);
-      return;
     case 'report':
-      // What an agent's hooks run: it prints nothing and always succeeds.
-      await reportCommand(args.includes('--send'), () => new RestApi(config.url, config.token));
+      // What the progress hooks of earlier versions run; "faber setup" takes them out. It does nothing.
       return;
-    case 'share': {
-      const [state, jobId] = args;
-      if (!['on', 'off'].includes(state) || !jobId) throw new Error('usage: faber share on|off <job>');
-      share(process.cwd(), jobId, state === 'on');
-      console.log(state === 'on' ? `from here on, your prompts and your agent's replies are sent to job ${jobId} and shown to others with access` : 'your conversation is no longer sent');
-      return;
-    }
     case 'watch':
       await watchJob(new RestApi(config.url, config.token), job(), (line) => console.log(line));
       return;
@@ -485,7 +431,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     }
     case 'mcp': {
       const server = new McpServer({ name: 'faber', version: '0.1.0' });
-      registerTools(server, api, api as RestApi);
+      registerTools(server, api);
       await server.connect(new StdioServerTransport());
       return;
     }

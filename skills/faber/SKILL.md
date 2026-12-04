@@ -1,6 +1,6 @@
 ---
 name: faber
-description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request, or run one of the company's Faber pipelines here on this machine. Use when the user asks to delegate, hand off or send a task to Faber, to run a Faber pipeline locally or follow the company's pipeline themselves, to complete or finish with Faber work they started themselves, to work on a task through Faber doing the plan or build themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
+description: Give work to the company's Faber, which runs remote agents on a repository and opens a pull request, or run one of the company's Faber pipelines here on this machine. Use when the user asks to delegate, hand off or send a task to Faber, to run a Faber pipeline locally or follow the company's pipeline themselves, to do a step of the work themselves the company's way, to complete or finish with Faber work they started themselves, to have Faber check or review a branch, or asks about, follows up on, checks out or merges a Faber job.
 ---
 
 # Working with Faber
@@ -76,39 +76,13 @@ Do only the step in hand: the pipeline decides the order and the loops. If the u
 `faber run --stop`. Whether the run is reported to Faber is the user's setting (`faber reporting`);
 it is not yours to change.
 
-## Doing steps yourselves
+## Move work between here and Faber
 
-When the user wants to work on a task through Faber ("I'll build it", "I want to plan and build"),
-you and they run those steps here, and Faber runs the rest (always the checks and the review).
-
-1. `delegate` with `mine` set to just the steps they named, e.g. `["build"]` or `["plan","build"]`.
-   The usual pipeline has only a build step; for a plan step use the `planned` pipeline.
-2. `take_stage` with their clone's path. Read `.faber-run/STAGE.md` and follow it with them.
-3. Work as you normally would together. **Submit only when they say the step is done.** For code,
-   commit first. For a plan, pass the plan as `output`.
-4. `wait`. When it returns `yourStep`, the job is back with them: tell them why (`reason`, findings
-   in `.faber-run/` after `take_stage` again), and fix it together.
-5. A protected path coming back is their decision: remove the change, or submit with
-   `keepProtected` only if they say so. If they want to stop doing it themselves, `release_stage`
-   or ask whether to stop the job.
-
-## Move work between you and Faber
-
-- The user wants to finish a job Faber is running: `take_stage`. Faber's agent is stopped, what it
-  did is on the branch. Only steps the pipeline lets a person run can be taken, while they run.
-- The user wants Faber to do the next round (fix findings, say): commit, then `hand_to_faber` with
-  their clone's path and a note of what to do.
-
-## Follow-ups they run themselves
-
-"I'll fix that myself, through Faber": `followup` with `mine: ["build"]`, then take the new job.
-When a step you take already has changes on the branch, tell them to look before running them.
-
-## While a step is theirs
-
-Agent hooks send Faber what you are doing (tool and file names), the changed files and the commits.
-Prompts and replies are sent only after the person runs `faber share on <job>` themselves: never run
-it for them.
+- A run of a pipeline here, and the user wants Faber to carry on (they are leaving, say): `delegate`
+  with their clone's `directory` and what is left as `prompt`. It pushes the branch and Faber
+  continues the run at its step, with what it has done so far. Tell them in its words (`said`).
+- A job Faber is running, and the user wants to carry it on here: `faber pull <job>` in their clone.
+  Faber's run is stopped, its work and context come here, and the run goes on with `faber next`.
 
 ## While Faber works
 

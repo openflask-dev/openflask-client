@@ -61,7 +61,6 @@ export interface Given {
   pipeline?: string;
   baseBranch?: string;
   issue?: string;
-  mine?: string[];
   // Only when the person says to ignore what they have here and start from the base branch.
   fresh?: boolean;
   // Refuse to start a new job: what is wanted is their work finished.
@@ -112,7 +111,7 @@ async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   const project = ((await api.projects()) as Array<{ id: string; repoUrl?: string; defaultBranch?: string }>).find((p) => p.id === given.project);
   const base = given.baseBranch ?? project?.defaultBranch;
   const clone = inspectClone(given.directory, base);
-  const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, mine: given.mine, ...(given.startAt !== undefined ? { startAt: given.startAt } : {}), ...(given.startIn ? { startIn: given.startIn } : {}) } satisfies DelegateInput;
+  const asked = { project: given.project, prompt: given.prompt.trim(), pipeline: given.pipeline, baseBranch: given.baseBranch, issue: given.issue, ...(given.startAt !== undefined ? { startAt: given.startAt } : {}), ...(given.startIn ? { startIn: given.startIn } : {}) } satisfies DelegateInput;
   const started = async (extra: Partial<DelegateInput>) => (await api.delegate({ ...asked, ...extra })) as { jobId: string; pipeline?: string };
 
   if (!clone) {

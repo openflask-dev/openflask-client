@@ -10,8 +10,6 @@ export interface DelegateInput {
   branch?: string;
   // A branch of the caller's own to finish.
   continue?: string;
-  // The agent steps of the pipeline you run yourself.
-  mine?: string[];
   // When to start, instead of now: a time that says its zone (2026-12-03T16:00:00+01:00), or a length of time from
   // now (15m, 2h, 1h30m). Not both. It waits in the Queue until then.
   startAt?: string | number;
@@ -44,17 +42,12 @@ export interface FactoryApi {
   cancelScheduled(id: string): Promise<unknown>;
   moveScheduled(id: string, when: StartWhen): Promise<unknown>;
   startScheduledNow(id: string): Promise<unknown>;
-  followUp(jobId: string, message: string, mine?: string[]): Promise<unknown>;
+  followUp(jobId: string, message: string): Promise<unknown>;
   // Merges the job's pull request: asking is the decision, nothing asks again.
   merge(jobId: string, how?: string): Promise<unknown>;
   retry(jobId: string): Promise<unknown>;
   // The files a job produced; with a path, that file's content.
   artifacts(jobId: string, path?: string): Promise<unknown>;
-  // The step of a job waiting for a person, and giving it up.
-  stage(jobId: string): Promise<unknown>;
-  release(jobId: string): Promise<unknown>;
-  // Has Faber run the waiting step instead.
-  handToFaber(jobId: string, note?: string): Promise<unknown>;
   // A message into the agent Faber is running now.
   sendMessage(jobId: string, text: string): Promise<unknown>;
 }
@@ -135,19 +128,13 @@ export class RestApi implements FactoryApi {
   moveScheduled = (id: string, when: StartWhen) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/move`, when);
   startScheduledNow = (id: string) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/start-now`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
-  followUp = (jobId: string, message: string, mine?: string[]) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message, ...(mine?.length ? { mine } : {}) });
+  followUp = (jobId: string, message: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
   merge = (jobId: string, how?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});
-  stage = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/stage`);
-  release = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/release`);
   // Taking and handing back a step need your clone, so only this client does them.
   // Taking over a running step waits for its agent to stop and its work to be saved.
-  take = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/take`, undefined, 150_000);
   // A message waits for the agent to take it in.
   sendMessage = (jobId: string, text: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/message`, { text }, 90_000);
   conversation = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/conversation`);
-  progress = (jobId: string, report: unknown) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/progress`, report, 5000);
-  handToFaber = (jobId: string, note?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/hand-to-faber`, { note: note ?? '' });
-  submit = (jobId: string, body: { outcome: string; summary: string; sha?: string; output?: string; keepProtected?: boolean }) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/submit`, body);
   retry = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/retry`);
   artifacts = (jobId: string, path?: string) =>
     this.call('GET', `/jobs/${encodeURIComponent(jobId)}/artifacts${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`);

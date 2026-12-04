@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AGENTS, AGENT_IDS, hasSkill, linkSkill, onPath, type Agent } from './agents';
 import { RestApi } from './api';
-import { installHooks } from './hooks';
+import { removeHooks } from './hooks';
 import { configPath, loadConfig } from './config';
 
 export interface Check {
@@ -89,7 +89,7 @@ export interface SetupResult {
 }
 
 // Connects the named agents, or all that are installed. An existing "faber" server is kept as it is.
-export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, options: { hooks?: boolean; standards?: Standards | null } = {}): SetupResult[] {
+export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, options: { standards?: Standards | null } = {}): SetupResult[] {
   const unknown = names.filter((n) => !(AGENT_IDS as readonly string[]).includes(n));
   if (unknown.length) throw new Error(`unknown agent "${unknown[0]}" (one of: ${AGENT_IDS.join(', ')})`);
   const command = commandCheck(env);
@@ -102,11 +102,8 @@ export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, opt
       if (before === null) throw new Error('its settings could not be read, so nothing was changed');
       if (!before) a.connect(env);
       const skill = linkSkill(a, env);
-      let progress = '';
-      if (options.hooks !== false) {
-        const added = installHooks(a.id, env);
-        progress = `, progress hooks ${added === 'added' ? 'installed' : 'already there'}${added === 'added' && a.id === 'codex' ? ' (trust them with /hooks in Codex)' : ''}`;
-      }
+      // The progress hooks of the way of working that is gone.
+      const progress = removeHooks(a.id, env) === 'removed' ? ', old progress hooks removed' : '';
       // Subagents for the steps of a local run that need a fresh context, from the standards kept here.
       const subs = options.standards ? installSubagents(a.id, options.standards, env) : null;
       const roles = !options.standards
