@@ -56,7 +56,7 @@ test('no work of yours here: a new job from the base branch, and it says so', as
   const r = await s.give();
   assert.deepEqual([r.mode, r.jobId], ['new', 'abcd1234']);
   assert.match(r.said, /no work of yours/);
-  assert.deepEqual(s.started, [{ project: 'web', prompt: 'finish it' }].map((x) => ({ ...x, pipeline: undefined, baseBranch: undefined, issue: undefined, mine: undefined })));
+  assert.deepEqual(s.started, [{ project: 'web', prompt: 'finish it' }].map((x) => ({ ...x, pipeline: undefined, baseBranch: undefined, issue: undefined })));
   // Asking for their work to be finished has nothing to finish.
   await assert.rejects(s.give({ mustFinish: true }), /nothing of yours beyond main/);
 });
