@@ -64,7 +64,7 @@ const USAGE = `usage:
 
 Running a pipeline on this machine (your own agent and model, the company's pipelines):
   faber run "<task>" [--issue <id>] [--pipeline <id>] [--project <id>] [--base <branch>]
-            [--report | --no-report]
+            [--local] [--report | --no-report]
                                     start it in the clone you are in, on a branch of its own
   faber run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
   faber next [--accept]             run the checks and say what the next step is; --accept merges a paused
@@ -238,7 +238,8 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         await reported(api, stopped);
         return;
       }
-      const { rest, flags } = options(args.filter((a) => a !== '--report' && a !== '--no-report'), ['pipeline', 'project', 'base', 'issue', 'stream']);
+      // --local says what run always does, for a command that reads plainly.
+      const { rest, flags } = options(args.filter((a) => !['--local', '--report', '--no-report'].includes(a)), ['pipeline', 'project', 'base', 'issue', 'stream']);
       // A mistyped option must not become the task.
       const unknown = rest.find((a) => a.startsWith('--'));
       if (unknown) throw new Error(`unknown option "${unknown}" for faber run (faber --help lists them)`);

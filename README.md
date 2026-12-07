@@ -123,7 +123,7 @@ sends its agent a message.
 | `faber doctor [--json]` | What is set up and what is missing |
 | `faber projects` | The repositories you can work on |
 | `faber start <project> "<task>"` / `finish <project> "<what is left>"` | Give work to Faber from your clone: finishes yours, or starts new |
-| `faber run "<task>"` / `next` / `done <outcome> "<summary>"` / `run --stop` | Run a pipeline on your machine |
+| `faber run [--local] "<task>"` / `next` / `done <outcome> "<summary>"` / `run --stop` | Run a pipeline on your machine |
 | `faber pull <job>` | Carry a job on Faber on here |
 | `faber standards [refresh]` / `reporting [on\|off]` | The pipelines kept here; whether local runs are reported |
 | `faber watch <job>` / `say <job> "<message>"` | Follow Faber's agent, tell it something |
