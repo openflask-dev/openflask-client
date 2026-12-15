@@ -46,3 +46,9 @@ point here, and `npm run check` fails if one stops doing that.
 - Small commits, one idea each; end an AI-written commit with your `Co-Authored-By` trailer. Do not push unless asked.
 - Plans and notes go in `playground/` (git-ignored), never in a commit. No personal or deployment details in tracked files.
 - The end-user skill in `skills/flask` is for people using OpenFlask, not for changing this code.
+
+## README
+
+The README is the front door, not the manual: what it is, how to try it, where to read more, how to contribute. Keep it to about
+one screen of text plus commands, with no status history, ports, passwords or file-by-file tours. Anything people need to learn
+belongs in the documentation, and a README never holds the only copy of a fact. Names as in this file.
