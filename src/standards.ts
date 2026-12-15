@@ -1,6 +1,6 @@
 // The company's standards, kept on this machine: the pipelines, each role's instructions and skills, the checks'
 // rules and the repositories. A local run works from this copy, so it does not need the server. The copy is
-// refreshed whenever the server answers quickly, or on `faber standards refresh`.
+// refreshed whenever the server answers quickly, or on `flask standards refresh`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { RestApi } from './api';
@@ -77,7 +77,7 @@ export async function loadStandards(api: Pick<RestApi, 'standards'>, url: string
     save({ url, fetchedAt, standards }, env);
     return { standards, fresh: true, fetchedAt };
   } catch (e) {
-    if (!kept) throw new Error(`no copy of the standards on this machine, and the server cannot give one (${(e as Error).message}). Run "faber standards refresh" once it answers.`);
+    if (!kept) throw new Error(`no copy of the standards on this machine, and the server cannot give one (${(e as Error).message}). Run "flask standards refresh" once it answers.`);
     return { standards: kept.standards, fresh: false, fetchedAt: kept.fetchedAt, why: (e as Error).message };
   }
 }

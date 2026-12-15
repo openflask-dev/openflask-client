@@ -1,4 +1,4 @@
-// Where the client connects and with what. FABER_URL and FABER_TOKEN win over what `faber login`
+// Where the client connects and with what. OPENFLASK_URL and OPENFLASK_TOKEN win over what `flask login`
 // saved.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -13,16 +13,16 @@ export interface ClientConfig {
 }
 
 export const configPath = (env: NodeJS.ProcessEnv = process.env): string =>
-  env.FABER_CONFIG ?? join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'faber', 'config.json');
+  env.OPENFLASK_CONFIG ?? join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'openflask', 'config.json');
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ClientConfig {
   const path = configPath(env);
   const saved = (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}) as Partial<ClientConfig>;
   // Empty until signed in: there is no server to assume, it is the company's.
-  const url = env.FABER_URL ?? saved.url ?? '';
+  const url = env.OPENFLASK_URL ?? saved.url ?? '';
   // A saved token belongs to the server it was saved for.
-  const savedToken = !env.FABER_URL || env.FABER_URL === saved.url ? saved.token : undefined;
-  return { url, token: env.FABER_TOKEN ?? savedToken, reporting: env.FABER_REPORTING ? env.FABER_REPORTING !== 'off' : saved.reporting !== false };
+  const savedToken = !env.OPENFLASK_URL || env.OPENFLASK_URL === saved.url ? saved.token : undefined;
+  return { url, token: env.OPENFLASK_TOKEN ?? savedToken, reporting: env.OPENFLASK_REPORTING ? env.OPENFLASK_REPORTING !== 'off' : saved.reporting !== false };
 }
 
 export function saveConfig(config: ClientConfig, env: NodeJS.ProcessEnv = process.env): string {

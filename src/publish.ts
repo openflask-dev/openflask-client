@@ -1,7 +1,7 @@
-// What a local run does to the repository when it ends, as a run on Faber's servers does: the standards say,
+// What a local run does to the repository when it ends, as a run on OpenFlask's servers does: the standards say,
 // for each way of ending, whether the branch is pushed and a pull request opened (ready and taken-over do both).
-// The branch is pushed with the person's own access. The pull request is opened by Faber when the run is reported,
-// so that Faber follows it to its merge; otherwise with the GitHub command line, `gh`, where there is one.
+// The branch is pushed with the person's own access. The pull request is opened by OpenFlask when the run is reported,
+// so that OpenFlask follows it to its merge; otherwise with the GitHub command line, `gh`, where there is one.
 import { execFileSync } from 'node:child_process';
 import type { RestApi } from './api';
 import { onPath } from './agents';
@@ -11,11 +11,11 @@ import type { Standards } from './standards';
 // What the pull request says: what was asked, how it went, and what the review said.
 function body(run: LocalRun): string {
   const steps = run.history.map((h) => `- ${h.node}${h.visit > 1 ? ` (round ${h.visit})` : ''}: ${h.outcome}${h.summary ? `: ${h.summary.split('\n')[0].slice(0, 200)}` : ''}`);
-  // The tracker's own words, as Faber gave them. Without them only a GitHub issue can be closed from here: by
+  // The tracker's own words, as OpenFlask gave them. Without them only a GitHub issue can be closed from here: by
   // number for one of the same repository.
   const line = run.closes ?? (run.issue?.includes('#') ? `Closes ${run.repo && run.issue.toLowerCase().startsWith(`${run.repo.toLowerCase()}#`) ? run.issue.slice(run.issue.indexOf('#')) : run.issue}` : undefined);
   const closes = line ? [line, ''] : [];
-  return [...closes, `Built on a developer's machine with Faber's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
+  return [...closes, `Built on a developer's machine with OpenFlask's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
 }
 
 export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, directory: string, standards: Standards | null): Promise<LocalRun | null> {
@@ -45,7 +45,7 @@ export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, direct
       try {
         prUrl = ((await api.openLocalPullRequest(run.id, { ticketId: run.ticketId, project: run.project, branch: run.branch, baseBranch: run.baseBranch, title, body: body(run), ...(run.issue ? { issue: run.issue } : {}) })) as { url: string }).url;
       } catch (e) {
-        note = `Faber could not open the pull request (${(e as Error).message})`;
+        note = `OpenFlask could not open the pull request (${(e as Error).message})`;
       }
     }
     if (!prUrl && onPath('gh', process.env)) {

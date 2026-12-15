@@ -1,5 +1,5 @@
-// Reporting a local run to Faber, when reporting is on. What happened is kept on this machine first and sent
-// when Faber answers, so a run never waits for the server and nothing is lost while it is down. Sent again, an
+// Reporting a local run to OpenFlask, when reporting is on. What happened is kept on this machine first and sent
+// when OpenFlask answers, so a run never waits for the server and nothing is lost while it is down. Sent again, an
 // event changes nothing on the server.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,7 +23,7 @@ interface Event {
 interface Outbox {
   run: { ticketId: string; projectId: string; pipeline: string; title: string; branch: string; baseBranch: string; startedAt: number; issue?: string };
   events: Event[];
-  // How many of them Faber has; and whether it knows the run at all.
+  // How many of them OpenFlask has; and whether it knows the run at all.
   sent: number;
   started: boolean;
 }
@@ -68,7 +68,7 @@ export function queue(run: LocalRun, env: NodeJS.ProcessEnv = process.env): void
   writeFileSync(file, `${JSON.stringify(box)}\n`, { mode: 0o600 });
 }
 
-// Sends what Faber does not have yet, for every reported run on this machine. A run whose end Faber has is
+// Sends what OpenFlask does not have yet, for every reported run on this machine. A run whose end OpenFlask has is
 // forgotten here. Returns what could not be sent, so the person can be told once.
 export async function flush(api: Pick<RestApi, 'reportLocalRun'>, env: NodeJS.ProcessEnv = process.env, waitMs = 3000): Promise<{ sent: number; waiting: number; error?: string }> {
   if (!existsSync(folder(env))) return { sent: 0, waiting: 0 };

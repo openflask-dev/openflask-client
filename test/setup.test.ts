@@ -1,4 +1,4 @@
-// `faber setup` and `faber doctor` in an empty home, with stand-ins for the agents' commands.
+// `flask setup` and `flask doctor` in an empty home, with stand-ins for the agents' commands.
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,15 +12,15 @@ const { doctor, setup } = require(resolve('dist/doctor.js')) as typeof import('.
 const { parseJsonc } = require(resolve('dist/agents.js')) as typeof import('../src/agents');
 
 function machine(...agents: string[]) {
-  const root = mkdtempSync(join(tmpdir(), 'faber-setup-'));
+  const root = mkdtempSync(join(tmpdir(), 'flask-setup-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  symlinkSync(resolve('dist/faber.js'), join(bin, 'faber'));
+  symlinkSync(resolve('dist/flask.js'), join(bin, 'flask'));
   for (const name of [...agents, 'git']) {
     writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${root}/ran"\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  const env: NodeJS.ProcessEnv = { PATH: bin, HOME: join(root, 'home'), FABER_CONFIG: join(root, 'config.json') };
+  const env: NodeJS.ProcessEnv = { PATH: bin, HOME: join(root, 'home'), OPENFLASK_CONFIG: join(root, 'config.json') };
   mkdirSync(env.HOME!);
   return { root, env, home: env.HOME!, ran: () => (existsSync(join(root, 'ran')) ? readFileSync(join(root, 'ran'), 'utf8').trim().split('\n') : []) };
 }
@@ -31,22 +31,22 @@ test('setup connects the agents it finds and installs the skill', () => {
   writeFileSync(join(m.home, '.cursor', 'mcp.json'), '{"mcpServers":{"other":{"command":"x"}},"keep":1}');
   assert.deepEqual(setup([], m.env).map((r) => [r.agent, r.ok]), [['OpenCode', true], ['Claude Code', true], ['Codex', true], ['Cursor', true]]);
   assert.deepEqual(m.ran(), [
-    'opencode mcp add faber --global -- faber mcp',
-    'claude mcp add --scope user faber -- faber mcp',
-    'codex mcp add faber -- faber mcp',
+    'opencode mcp add flask --global -- flask mcp',
+    'claude mcp add --scope user flask -- flask mcp',
+    'codex mcp add flask -- flask mcp',
   ]);
   const cursor = JSON.parse(readFileSync(join(m.home, '.cursor', 'mcp.json'), 'utf8'));
-  assert.deepEqual([cursor.keep, cursor.mcpServers.other, cursor.mcpServers.faber.args], [1, { command: 'x' }, [resolve('dist/faber.js'), 'mcp']]);
+  assert.deepEqual([cursor.keep, cursor.mcpServers.other, cursor.mcpServers.flask.args], [1, { command: 'x' }, [resolve('dist/flask.js'), 'mcp']]);
   for (const dir of ['.claude', '.agents']) {
-    assert.equal(readlinkSync(join(m.home, dir, 'skills', 'faber')), resolve('skills/faber'));
-    assert.match(readFileSync(join(m.home, dir, 'skills', 'faber', 'SKILL.md'), 'utf8'), /^---\nname: faber\n/);
+    assert.equal(readlinkSync(join(m.home, dir, 'skills', 'flask')), resolve('skills/flask'));
+    assert.match(readFileSync(join(m.home, dir, 'skills', 'flask', 'SKILL.md'), 'utf8'), /^---\nname: flask\n/);
   }
 });
 
 test('setup keeps what the person already has', () => {
   const m = machine('claude');
-  writeFileSync(join(m.home, '.claude.json'), '{"mcpServers":{"faber":{"type":"http"}}}');
-  mkdirSync(join(m.home, '.claude', 'skills', 'faber'), { recursive: true });
+  writeFileSync(join(m.home, '.claude.json'), '{"mcpServers":{"flask":{"type":"http"}}}');
+  mkdirSync(join(m.home, '.claude', 'skills', 'flask'), { recursive: true });
   const [claude] = setup(['claude'], m.env);
   assert.deepEqual([claude.ok, m.ran()], [false, []]);
   assert.match(claude.detail, /already exists/);
@@ -69,9 +69,9 @@ test('doctor says what is missing, then that all is well', async () => {
 
   const server = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(req.url === '/v1/projects' ? [{ id: 'web' }] : { email: 'dev@example.invalid' })));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  writeFileSync(m.env.FABER_CONFIG!, JSON.stringify({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: 't' }));
+  writeFileSync(m.env.OPENFLASK_CONFIG!, JSON.stringify({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: 't' }));
   mkdirSync(join(m.home, '.codex'));
-  writeFileSync(join(m.home, '.codex', 'config.toml'), '[mcp_servers.faber]\ncommand = "faber"\n');
+  writeFileSync(join(m.home, '.codex', 'config.toml'), '[mcp_servers.flask]\ncommand = "flask"\n');
   setup(['codex'], m.env);
   try {
     const done = await doctor(m.env);

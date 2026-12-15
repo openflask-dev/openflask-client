@@ -1,6 +1,6 @@
 // A work stream run on this machine: a parent issue's sub-issues one after another, each an ordinary local run
 // based on a stream branch and merged into it when it ends ready, then one pull request to the base. The rules are
-// those of a stream on Faber's servers; Faber is asked for the sub-issues and told how the stream goes, and the
+// those of a stream on OpenFlask's servers; OpenFlask is asked for the sub-issues and told how the stream goes, and the
 // person's own git and GitHub access do the rest. Where the stream has got to is kept in the clone's git folder,
 // so it carries on after the session that started it has gone.
 import { execFileSync } from 'node:child_process';
@@ -57,33 +57,33 @@ type StreamApi = Pick<RestApi, 'issueTree' | 'reportLocalStream' | 'openLocalPul
 
 // How a person names an issue of the stream.
 const named = (s: LocalStream, issueId: string): string => s.items.find((i) => i.issueId === issueId)?.ref ?? issueId;
-// What Faber is asked by: the number alone for an issue of the repository, as an address cannot carry the rest.
+// What OpenFlask is asked by: the number alone for an issue of the repository, as an address cannot carry the rest.
 const asked = (issueId: string): string => (issueId.includes('#') ? issueId.slice(issueId.indexOf('#') + 1) : issueId);
 
-const fileOf = (top: string): string => resolve(top, runGit(top, 'rev-parse', '--git-path', 'faber-stream.json'));
+const fileOf = (top: string): string => resolve(top, runGit(top, 'rev-parse', '--git-path', 'flask-stream.json'));
 export function readStream(top: string): LocalStream | null {
   const file = fileOf(top);
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as LocalStream) : null;
 }
 const save = (top: string, s: LocalStream): void => writeFileSync(fileOf(top), `${JSON.stringify(s, null, 2)}\n`);
 
-// Faber is told the whole stream each time, so a time it could not be reached is made up by the next.
+// OpenFlask is told the whole stream each time, so a time it could not be reached is made up by the next.
 async function tell(api: StreamApi, s: LocalStream, say: (line: string) => void): Promise<void> {
   if (!s.report) return;
   const { report: _report, pipeline: _pipeline, ...view } = s;
-  await api.reportLocalStream(view).catch((e: Error) => say(`(Faber could not be told how the stream goes: ${e.message})`));
+  await api.reportLocalStream(view).catch((e: Error) => say(`(OpenFlask could not be told how the stream goes: ${e.message})`));
 }
 
 const gh = (top: string, args: string[]): string => execFileSync('gh', args, { cwd: top, stdio: 'pipe' }).toString().trim();
 
-// Through Faber, which knows the tracker; a GitHub issue can also be closed with the person's own `gh`.
+// Through OpenFlask, which knows the tracker; a GitHub issue can also be closed with the person's own `gh`.
 async function closeIssue(api: StreamApi, top: string, stream: LocalStream, issueId: string, comment: string, say: (line: string) => void): Promise<void> {
   const name = named(stream, issueId);
   try {
     await api.finishIssue(stream.projectId, asked(issueId), comment);
     return;
   } catch (e) {
-    say(`(Faber could not close ${name}: ${(e as Error).message.slice(0, 200)})`);
+    say(`(OpenFlask could not close ${name}: ${(e as Error).message.slice(0, 200)})`);
   }
   const [repo, number] = issueId.split('#');
   if (number && onPath('gh', process.env)) {
@@ -103,17 +103,17 @@ const itemsOf = (subs: Sub[]) => subs.map((s) => ({ issueId: s.id, ...(s.ref ? {
 export async function startStream(api: StreamApi, standards: Standards, opts: { directory: string; issue: string; project?: string; pipeline?: string; report: boolean }, say: (line: string) => void): Promise<boolean> {
   const top = cloneTop(opts.directory);
   const before = readStream(top);
-  if (before && before.state !== 'done') throw new Error(`a stream is under way here (${before.id}, ${before.issueRef ?? before.issueId}): carry it on with faber next, or give it up with faber run --stop`);
-  if (readRun(top)?.node) throw new Error('a run is under way here: finish it or end it with faber run --stop first');
+  if (before && before.state !== 'done') throw new Error(`a stream is under way here (${before.id}, ${before.issueRef ?? before.issueId}): carry it on with flask next, or give it up with flask run --stop`);
+  if (readRun(top)?.node) throw new Error('a run is under way here: finish it or end it with flask run --stop first');
   const repo = repositoryOf(top, standards, opts.project);
   // A number for an issue of the repository; otherwise as the tracker names it (ENG-12).
   const wanted = /^(?:[\w.-]+\/[\w.-]+)?#?(\d+)$/.exec(opts.issue.trim())?.[1] ?? opts.issue.trim();
-  if (!wanted) throw new Error('name the parent issue: faber run --stream <issue>');
+  if (!wanted) throw new Error('name the parent issue: flask run --stream <issue>');
   const tree = (await api.issueTree(repo.id, wanted)) as Tree;
   if (tree.refused) throw new Error(tree.refused);
-  if (runGit(top, 'status', '--porcelain', '--', '.', ':!.faber-run')) throw new Error('commit or stash your changes first');
+  if (runGit(top, 'status', '--porcelain', '--', '.', ':!.flask-run')) throw new Error('commit or stash your changes first');
   const id = `wst-${randomBytes(4).toString('hex')}`;
-  const branch = `faber/${id}${slug(tree.title) ? `-${slug(tree.title)}` : ''}`;
+  const branch = `flask/${id}${slug(tree.title) ? `-${slug(tree.title)}` : ''}`;
   runGit(top, 'fetch', '--quiet', 'origin', repo.defaultBranch);
   runGit(top, 'push', '--quiet', 'origin', `origin/${repo.defaultBranch}:refs/heads/${branch}`);
   const stream: LocalStream = { id, projectId: repo.id, issueId: tree.issue, ...(tree.ref ? { issueRef: tree.ref } : {}), ...(tree.closes ? { closes: tree.closes } : {}), title: tree.title, branch, baseBranch: repo.defaultBranch, ...(opts.pipeline ? { pipeline: opts.pipeline } : {}), state: 'running', done: [], items: itemsOf(tree.subs), report: opts.report, createdAt: Date.now() };
@@ -143,7 +143,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
   }
   if (stream.current) {
     const run = readRun(top);
-    if (!run || run.id !== stream.current.jobId) throw new Error(`the stream is at ${stream.current.issueId}, and its run is not the one in this clone: give the stream up with faber run --stop`);
+    if (!run || run.id !== stream.current.jobId) throw new Error(`the stream is at ${stream.current.issueId}, and its run is not the one in this clone: give the stream up with flask run --stop`);
     if (run.node) return false;
     const issueId = stream.current.issueId;
     runTryGit(top, 'fetch', '--quiet', 'origin', stream.branch);
@@ -154,7 +154,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
       stream.note = `${named(stream, issueId)} ended "${run.outcome}"`;
       save(top, stream);
       await tell(api, stream, say);
-      say(`The stream is paused: ${stream.note}. Put ${run.branch} right and commit, then: faber next --accept (or give it up: faber run --stop)`);
+      say(`The stream is paused: ${stream.note}. Put ${run.branch} right and commit, then: flask next --accept (or give it up: flask run --stop)`);
       return false;
     }
     if (run.outcome !== 'unchanged' && !mergedByHand) {
@@ -181,7 +181,7 @@ export async function advance(api: StreamApi, standards: Standards, directory: s
     stream.note = tree.refused ?? `every sub-issue left is blocked by another one left (${left.map((s) => s.ref ?? s.id).join(', ')})`;
     save(top, stream);
     await tell(api, stream, say);
-    say(`The stream is paused: ${stream.note}. Put the sub-issues right, then: faber next`);
+    say(`The stream is paused: ${stream.note}. Put the sub-issues right, then: flask next`);
     return false;
   }
   if (!next) return finish(api, top, stream, say);
@@ -214,7 +214,7 @@ async function finish(api: StreamApi, top: string, stream: LocalStream, say: (li
         ? ((await api.openLocalPullRequest(stream.id, { ticketId: stream.id, project: stream.projectId, branch: stream.branch, baseBranch: stream.baseBranch, title: stream.title, body })) as { url: string }).url
         : gh(top, ['pr', 'create', '--base', stream.baseBranch, '--head', stream.branch, '--title', stream.title, '--body', body]).split('\n').at(-1);
     } catch (e) {
-      say(`(the final pull request could not be opened: ${(e as Error).message.slice(0, 300)}. Run faber next to try again, or: gh pr create --base ${stream.baseBranch} --head ${stream.branch} --fill)`);
+      say(`(the final pull request could not be opened: ${(e as Error).message.slice(0, 300)}. Run flask next to try again, or: gh pr create --base ${stream.baseBranch} --head ${stream.branch} --fill)`);
       save(top, stream);
       return false;
     }

@@ -1,4 +1,4 @@
-// `faber checkout`: gets a job's branch into the clone you are standing in. Fetch, switch and a
+// `flask checkout`: gets a job's branch into the clone you are standing in. Fetch, switch and a
 // fast-forward pull only, so nothing of yours is overwritten.
 import { execFileSync } from 'node:child_process';
 
@@ -17,7 +17,7 @@ export function checkoutHere(info: CheckoutInfo, cwd: string): void {
   if (!info.commands.length) throw new Error(info.note ?? 'there is nothing to check out');
   // The branch comes from the server: check it again before giving it to git.
   // `factory/` is what earlier jobs used.
-  if (!/^(?:faber|factory)\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(info.branch)) throw new Error(`unexpected branch name "${info.branch}"`);
+  if (!/^(?:flask|factory)\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(info.branch)) throw new Error(`unexpected branch name "${info.branch}"`);
   const git = (args: string[], stdio: 'pipe' | 'inherit' = 'inherit') => execFileSync('git', args, { cwd, stdio: stdio === 'pipe' ? 'pipe' : 'inherit' });
   let origin: string;
   try {

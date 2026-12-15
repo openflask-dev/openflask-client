@@ -1,9 +1,9 @@
-// The MCP tools `faber mcp` offers to a coding agent. The server's own MCP endpoint (/v1/mcp) offers
+// The MCP tools `flask mcp` offers to a coding agent. The server's own MCP endpoint (/v1/mcp) offers
 // the same ones: keep names and behaviour the same.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { FactoryApi } from './api';
-import { checkOwnBranch, giveToFaber } from './finish';
+import { checkOwnBranch, giveToFlask } from './finish';
 import { waitForJob } from './wait';
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -28,7 +28,7 @@ export function registerTools(server: McpServer, api: FactoryApi): void {
   server.tool('pipelines', 'The pipelines a job can run, and when to pick each.', {}, () => run(() => api.pipelines()));
   server.tool(
     'delegate',
-    'Give work to Faber, from the folder of the person\'s clone of the repository. The code looks at that folder and decides: with work of theirs committed beyond the base branch it hands that work over for Faber to finish (on a branch of its own: theirs is not changed); with none it starts a new job from the base branch. Uncommitted changes are refused: commit them first (ask only if something should not be committed). It says which it did; tell the person. Returns the job id.',
+    'Give work to OpenFlask, from the folder of the person\'s clone of the repository. The code looks at that folder and decides: with work of theirs committed beyond the base branch it hands that work over for OpenFlask to finish (on a branch of its own: theirs is not changed); with none it starts a new job from the base branch. Uncommitted changes are refused: commit them first (ask only if something should not be committed). It says which it did; tell the person. Returns the job id.',
     {
       project: z.string().describe('A project id from the "projects" tool.'),
       directory: z.string().describe("The absolute path of the person's clone of this project's repository. Always give it."),
@@ -40,17 +40,17 @@ export function registerTools(server: McpServer, api: FactoryApi): void {
       startIn: z.string().optional().describe(START_IN_HELP),
       fresh: z.boolean().optional().describe('ONLY when the person has said in so many words to ignore the work in this clone and start from the base branch. Never set it on your own.'),
     },
-    (args) => run(() => giveToFaber(api, args)),
+    (args) => run(() => giveToFlask(api, args)),
   );
   server.tool(
     'send_message',
-    'Send a message into the agent Faber is running on a job now, only what the person asks you to say. Not for review steps.',
+    'Send a message into the agent OpenFlask is running on a job now, only what the person asks you to say. Not for review steps.',
     { ...jobId, text: z.string() },
     (a) => run(() => api.sendMessage(a.jobId, a.text)),
   );
   server.tool(
     'verify',
-    'Have the factory check code the person wrote outside it, changing nothing: it checks the code and has it reviewed, on their branch. Give the folder of their clone with the work committed; its branch is pushed for you. Passing opens a pull request from the branch; otherwise the findings come back (use "wait", then "checkout" for them). After fixing and pushing, call "retry" with the job id to check again. To have Faber finish the work instead, use "delegate".',
+    'Have the factory check code the person wrote outside it, changing nothing: it checks the code and has it reviewed, on their branch. Give the folder of their clone with the work committed; its branch is pushed for you. Passing opens a pull request from the branch; otherwise the findings come back (use "wait", then "checkout" for them). After fixing and pushing, call "retry" with the job id to check again. To have OpenFlask finish the work instead, use "delegate".',
     {
       project: z.string().describe('A project id from the "projects" tool.'),
       directory: z.string().describe("The absolute path of the person's clone, with the work committed on the branch to check."),
@@ -91,7 +91,7 @@ export function registerTools(server: McpServer, api: FactoryApi): void {
   );
   server.tool(
     'merge',
-    "Merge a job's pull request, only when the person has asked you to. Their asking is the decision: Faber then brings the branch up to date, has an agent resolve any conflicts, waits for the checks and merges, with nobody asked again. Returns the job id that does it: follow it with \"wait\". It stops, with the reason, if it cannot be merged.",
+    "Merge a job's pull request, only when the person has asked you to. Their asking is the decision: OpenFlask then brings the branch up to date, has an agent resolve any conflicts, waits for the checks and merges, with nobody asked again. Returns the job id that does it: follow it with \"wait\". It stops, with the reason, if it cannot be merged.",
     { ...jobId, how: z.string().optional().describe('A way to merge from the "pipelines" tool. Leave out for the usual one.') },
     (a) => run(() => api.merge(a.jobId, a.how)),
   );

@@ -1,4 +1,4 @@
-// Signing in through the browser: it signs the person in to Faber and sends a one-time code to this
+// Signing in through the browser: it signs the person in to OpenFlask and sends a one-time code to this
 // computer, which is exchanged for a temporary token. No token is shown or copied.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -30,7 +30,7 @@ export async function signInOffered(url: string): Promise<'browser' | 'none'> {
   } else if (res.status === 404) {
     return 'none';
   }
-  throw new Error(`${url} does not offer sign-in through the browser: it needs updating, or use "faber login ${url} --token"`);
+  throw new Error(`${url} does not offer sign-in through the browser: it needs updating, or use "flask login ${url} --token"`);
 }
 
 export function openBrowser(url: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -41,7 +41,7 @@ export function openBrowser(url: string, env: NodeJS.ProcessEnv = process.env): 
   child.unref();
 }
 
-const page = (text: string): string => `<!doctype html><meta charset="utf-8"><title>Faber</title><body style="font:16px system-ui;margin:15vh auto;max-width:26em;text-align:center"><p>${text}</p>`;
+const page = (text: string): string => `<!doctype html><meta charset="utf-8"><title>OpenFlask</title><body style="font:16px system-ui;margin:15vh auto;max-width:26em;text-align:center"><p>${text}</p>`;
 
 export async function browserLogin(url: string, show: (address: string) => void, waitMs = WAIT_MS): Promise<Login> {
   const verifier = randomBytes(32).toString('base64url');
@@ -52,7 +52,7 @@ export async function browserLogin(url: string, show: (address: string) => void,
   let timer: NodeJS.Timeout | undefined;
   try {
     const result = new Promise<Login>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('nobody signed in within 5 minutes: run "faber login" again')), waitMs);
+      timer = setTimeout(() => reject(new Error('nobody signed in within 5 minutes: run "flask login" again')), waitMs);
       server.on('request', async (req, res) => {
         const asked = new URL(req.url ?? '/', 'http://127.0.0.1');
         const code = asked.searchParams.get('code');

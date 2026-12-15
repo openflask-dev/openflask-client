@@ -1,4 +1,4 @@
-// What a client can ask of a Faber server, and its implementation over the REST API.
+// What a client can ask of an OpenFlask server, and its implementation over the REST API.
 
 export interface DelegateInput {
   project: string;
@@ -48,7 +48,7 @@ export interface FactoryApi {
   retry(jobId: string): Promise<unknown>;
   // The files a job produced; with a path, that file's content.
   artifacts(jobId: string, path?: string): Promise<unknown>;
-  // A message into the agent Faber is running now.
+  // A message into the agent OpenFlask is running now.
   sendMessage(jobId: string, text: string): Promise<unknown>;
 }
 
@@ -68,7 +68,7 @@ export class RestApi implements FactoryApi {
   ) {}
 
   private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, timeoutMs = 60_000): Promise<unknown> {
-    if (!this.url) throw new ApiError('not signed in: run "faber login <your company\'s Faber address>"', 0);
+    if (!this.url) throw new ApiError('not signed in: run "flask login <your company\'s OpenFlask address>"', 0);
     let res: Response;
     try {
       res = await fetch(`${this.url.replace(/\/+$/, '')}/v1${path}`, {
@@ -98,10 +98,10 @@ export class RestApi implements FactoryApi {
   me = () => this.call('GET', '/me');
   // The company's standards, for running pipelines on this machine. Short wait: a copy is kept here.
   standards = (timeoutMs = 60_000) => this.call('GET', '/standards', undefined, timeoutMs);
-  // What happened in a run on this machine, for Faber's record of it.
-  // Opens the pull request of a run on this machine, from the branch it pushed; Faber then follows it.
+  // What happened in a run on this machine, for OpenFlask's record of it.
+  // Opens the pull request of a run on this machine, from the branch it pushed; OpenFlask then follows it.
   openLocalPullRequest = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/pull-request`, body, 30_000);
-  // Hands a run on this machine to Faber, which carries it on at its step.
+  // Hands a run on this machine to OpenFlask, which carries it on at its step.
   handOverLocalRun = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/hand-over`, body, 120_000);
   // Stops a running job so that it is carried on here.
   pull = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/pull`);

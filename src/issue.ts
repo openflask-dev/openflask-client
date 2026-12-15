@@ -1,5 +1,5 @@
-// An issue as the task of a run here: its title, description and comments, read from Faber, or with the
-// GitHub command line (`gh`) when Faber cannot give it.
+// An issue as the task of a run here: its title, description and comments, read from OpenFlask, or with the
+// GitHub command line (`gh`) when OpenFlask cannot give it.
 import { execFileSync } from 'node:child_process';
 import type { RestApi } from './api';
 import { onPath } from './agents';
@@ -12,7 +12,7 @@ export interface Issue {
   id: string;
   // How a person names it (`owner/repo#12`, `ENG-12`).
   ref?: string;
-  // The line a pull request carries so that merging it finishes the issue, as Faber's tracker words it.
+  // The line a pull request carries so that merging it finishes the issue, as OpenFlask's tracker words it.
   closes?: string;
   text: string;
 }

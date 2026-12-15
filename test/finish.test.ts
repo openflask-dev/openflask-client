@@ -1,11 +1,11 @@
-// Giving work to Faber: the code decides from the clone, so nobody has to guess.
+// Giving work to OpenFlask: the code decides from the clone, so nobody has to guess.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { giveToFaber } from '../src/finish';
+import { giveToFlask } from '../src/finish';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -25,7 +25,7 @@ function setup() {
     projects: async () => [{ id: 'web', repoUrl: 'https://github.com/acme/app' }, { id: 'api', repoUrl: 'https://github.com/acme/api' }, { id: 'site', repoUrl: 'https://github.com/acme/app', defaultBranch: 'dev' }],
   } as any;
   const commit = (name: string) => (writeFileSync(join(mine, name), 'x'), git(mine, 'add', '-A'), git(mine, 'commit', '-q', '-m', name));
-  return { dir, mine, remote: join(dir, 'remote.git'), api, started, commit, give: (over: object = {}) => giveToFaber(api, { project: 'web', directory: mine, prompt: ' finish it ', ...over }) };
+  return { dir, mine, remote: join(dir, 'remote.git'), api, started, commit, give: (over: object = {}) => giveToFlask(api, { project: 'web', directory: mine, prompt: ' finish it ', ...over }) };
 }
 
 test('where the repository\'s base branch is not the host\'s default, work of yours is what is beyond that one', async () => {
@@ -78,7 +78,7 @@ test('committed work is handed over, never started from scratch, and the branch 
   assert.equal(s.started.at(-1).continue, 'redesign');
 });
 
-test('what the agent cannot be trusted to judge is refused: unsaved changes, a wrong folder, a wrong repository, Faber\'s own branch', async () => {
+test('what the agent cannot be trusted to judge is refused: unsaved changes, a wrong folder, a wrong repository, OpenFlask\'s own branch', async () => {
   const s = setup();
   s.commit('half.txt');
   writeFileSync(join(s.mine, 'more.txt'), 'x');
@@ -89,7 +89,7 @@ test('what the agent cannot be trusted to judge is refused: unsaved changes, a w
 
   await assert.rejects(s.give({ project: 'api' }), /clone of acme\/app, not of api/);
   await assert.rejects(s.give({ directory: tmpdir() }), /not a git clone[\s\S]*fresh/);
-  git(s.mine, 'switch', '-q', '-c', 'faber/abcd1234-x');
+  git(s.mine, 'switch', '-q', '-c', 'flask/abcd1234-x');
   await assert.rejects(s.give(), /followup/);
   assert.deepEqual(s.started, []);
 });

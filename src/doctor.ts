@@ -1,5 +1,5 @@
-// `faber doctor`: what is set up and what is missing, for a person or the agent helping them.
-// `faber setup`: connects Faber to the coding agents on this computer.
+// `flask doctor`: what is set up and what is missing, for a person or the agent helping them.
+// `flask setup`: connects OpenFlask to the coding agents on this computer.
 import type { Standards } from './standards';
 import { installSubagents } from './subagents';
 import { realpathSync } from 'node:fs';
@@ -24,19 +24,19 @@ export interface Report {
 
 const NODE_MAJOR = 22;
 
-// Whether `faber` in a shell is this copy of it.
+// Whether `flask` in a shell is this copy of it.
 function commandCheck(env: NodeJS.ProcessEnv): Check {
-  const found = onPath('faber', env);
-  if (!found) return { id: 'command', ok: false, detail: '"faber" is not on your PATH', fix: 'run "npm link" in the faber-client folder (see the README for a permissions error)' };
-  const same = realpathSync(found) === realpathSync(resolve(__dirname, 'faber.js'));
+  const found = onPath('flask', env);
+  if (!found) return { id: 'command', ok: false, detail: '"flask" is not on your PATH', fix: 'run "npm link" in the openflask-client folder (see the README for a permissions error)' };
+  const same = realpathSync(found) === realpathSync(resolve(__dirname, 'flask.js'));
   return same
     ? { id: 'command', ok: true, detail: found }
-    : { id: 'command', ok: false, detail: `${found} is a different "faber"`, fix: 'remove it, or run "npm link" in the faber-client folder' };
+    : { id: 'command', ok: false, detail: `${found} is a different "flask"`, fix: 'remove it, or run "npm link" in the openflask-client folder' };
 }
 
 async function serverChecks(env: NodeJS.ProcessEnv): Promise<Check[]> {
   const config = loadConfig(env);
-  const login = 'run "faber login <your company\'s Faber address>" and sign in in the browser it opens';
+  const login = 'run "flask login <your company\'s OpenFlask address>" and sign in in the browser it opens';
   if (!config.url) {
     return [{ id: 'login', ok: false, detail: `not logged in (nothing in ${configPath(env)})`, fix: login }];
   }
@@ -73,7 +73,7 @@ export async function doctor(env: NodeJS.ProcessEnv = process.env): Promise<Repo
     checks.push(
       ready.length === found.length
         ? { id: 'agents', ok: true, detail: `connected: ${ready.map((a) => a.name).join(', ')}` }
-        : { id: 'agents', ok: false, detail: `not connected: ${found.filter((a) => !ready.includes(a)).map((a) => a.name).join(', ')}`, fix: 'run "faber setup", or "faber setup <agent>" for only the ones you use' },
+        : { id: 'agents', ok: false, detail: `not connected: ${found.filter((a) => !ready.includes(a)).map((a) => a.name).join(', ')}`, fix: 'run "flask setup", or "flask setup <agent>" for only the ones you use' },
     );
   }
   return { ok: checks.every((c) => c.ok), checks, agents };
@@ -88,12 +88,12 @@ export interface SetupResult {
   detail: string;
 }
 
-// Connects the named agents, or all that are installed. An existing "faber" server is kept as it is.
+// Connects the named agents, or all that are installed. An existing "flask" server is kept as it is.
 export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, options: { standards?: Standards | null } = {}): SetupResult[] {
   const unknown = names.filter((n) => !(AGENT_IDS as readonly string[]).includes(n));
   if (unknown.length) throw new Error(`unknown agent "${unknown[0]}" (one of: ${AGENT_IDS.join(', ')})`);
   const command = commandCheck(env);
-  // Agents start "faber" by that name.
+  // Agents start "flask" by that name.
   if (!command.ok) throw new Error(`${command.detail}; ${command.fix}`);
   const chosen: Agent[] = AGENTS.filter((a) => (names.length ? names.includes(a.id) : a.installed(env)));
   return chosen.map((a) => {
@@ -107,9 +107,9 @@ export function setup(names: string[], env: NodeJS.ProcessEnv = process.env, opt
       // Subagents for the steps of a local run that need a fresh context, from the standards kept here.
       const subs = options.standards ? installSubagents(a.id, options.standards, env) : null;
       const roles = !options.standards
-        ? ', no Faber subagents yet (run "faber standards refresh", then setup again)'
+        ? ', no OpenFlask subagents yet (run "flask standards refresh", then setup again)'
         : subs
-          ? `, Faber subagents ${subs.written ? `written (${subs.written})` : 'up to date'}${subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : ''}`
+          ? `, OpenFlask subagents ${subs.written ? `written (${subs.written})` : 'up to date'}${subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : ''}`
           : ', no subagents in this agent (fresh steps run in the main conversation)';
       return { agent: a.name, ok: true, detail: `${before ? 'already connected' : 'connected'}, skill ${skill === 'linked' ? 'installed' : 'already there'}${progress}${roles}` };
     } catch (e) {

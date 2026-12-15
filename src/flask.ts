@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The client for developers: delegate and follow factory jobs from anywhere, with only a URL and
-// a token. `faber mcp` serves the same operations to any MCP-capable agent over stdio.
+// a token. `flask mcp` serves the same operations to any MCP-capable agent over stdio.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
 import { loadConfig, removeConfig, saveConfig } from './config';
 import { describe, doctor, setup } from './doctor';
-import { giveToFaber } from './finish';
+import { giveToFlask } from './finish';
 import { atToIso } from './when';
 import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
@@ -25,60 +25,60 @@ import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
 const USAGE = `usage:
-  faber login [url]                 sign in through your browser
-  faber login <url> --token         use a token made in the dashboard instead (CI, no browser)
-  faber logout | whoami
-  faber setup [agent...]
+  flask login [url]                 sign in through your browser
+  flask login <url> --token         use a token made in the dashboard instead (CI, no browser)
+  flask logout | whoami
+  flask setup [agent...]
                                     connect your coding agents (opencode, claude, codex, cursor)
-  faber doctor [--json]             what is set up and what is missing
-  faber projects
-  faber start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--fresh]
+  flask doctor [--json]             what is set up and what is missing
+  flask projects
+  flask start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--fresh]
               [--in <15m> | --at <16:00>]
                                     from this clone: work of yours committed here is finished by
-                                    Faber, with none it is a new job. --fresh: leave your work out.
+                                    OpenFlask, with none it is a new job. --fresh: leave your work out.
                                     --in / --at: start later (it waits in the Queue)
-  faber stream <project> <issue>   build a parent issue's sub-issues one by one into one pull request
-  faber streams                    how they are going
-  faber queue                       what is waiting for its time
-  faber unschedule <id>             take back a start that is waiting
-  faber reschedule <id> --in <15m> | --at <16:00>
+  flask stream <project> <issue>   build a parent issue's sub-issues one by one into one pull request
+  flask streams                    how they are going
+  flask queue                       what is waiting for its time
+  flask unschedule <id>             take back a start that is waiting
+  flask reschedule <id> --in <15m> | --at <16:00>
                                     change when it starts
-  faber finish <project> "<what is left>" [--base <branch>]
+  flask finish <project> "<what is left>" [--base <branch>]
                                     the same, but only to finish what you committed here
-  faber watch <job>                 follow what Faber's agent says and does
-  faber say <job> "<message>"       send a message to the agent Faber is running
-  faber verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
+  flask watch <job>                 follow what OpenFlask's agent says and does
+  flask say <job> "<message>"       send a message to the agent OpenFlask is running
+  flask verify <project> <branch> "<what it does>" [--base <branch>] [--issue <id>]
                                     check a branch you pushed; "retry" checks it again
-  faber list | status <job> | result <job> | retry <job> | cancel <job>
-  faber wait <job>                  wait until it ends
-  faber checkout <job> [--print]    get its branch into the clone you are in
-  faber followup <job> "<message>"
+  flask list | status <job> | result <job> | retry <job> | cancel <job>
+  flask wait <job>                  wait until it ends
+  flask checkout <job> [--print]    get its branch into the clone you are in
+  flask followup <job> "<message>"
                                     more work on the same branch and PR
-  faber stop <job>                  end the run, keep the work
-  faber merge <job> [--how <request>]
+  flask stop <job>                  end the run, keep the work
+  flask merge <job> [--how <request>]
                                     merge its pull request; asking is the decision
-  faber artifacts <job> [path]
-  faber schedules                 work on a timetable that you can see
-  faber schedules pause <id>      stop it; run and resume are done in the dashboard
-  faber mcp                         MCP server over stdio
+  flask artifacts <job> [path]
+  flask schedules                 work on a timetable that you can see
+  flask schedules pause <id>      stop it; run and resume are done in the dashboard
+  flask mcp                         MCP server over stdio
 
 Running a pipeline on this machine (your own agent and model, the company's pipelines):
-  faber run "<task>" [--issue <id>] [--pipeline <id>] [--project <id>] [--base <branch>]
+  flask run "<task>" [--issue <id>] [--pipeline <id>] [--project <id>] [--base <branch>]
             [--local] [--report | --no-report]
                                     start it in the clone you are in, on a branch of its own
-  faber run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
-  faber next [--accept]             run the checks and say what the next step is; --accept merges a paused
+  flask run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
+  flask next [--accept]             run the checks and say what the next step is; --accept merges a paused
                                     stream step as you have put it right
-  faber done <outcome> "<summary>" [--commit "<message>"]
+  flask done <outcome> "<summary>" [--commit "<message>"]
                                     the step in hand is finished
-  faber run --stop                  end the run here, keeping the branch
-  faber finish <project> "<what is left>"
-                                    in a run here: Faber carries it on at its step
-  faber pull <job>                  stop a job on Faber and carry it on here
-  faber standards [refresh]         the pipelines and roles kept on this machine
-  faber reporting [on|off]          whether local runs are reported to Faber (now: on unless off)
+  flask run --stop                  end the run here, keeping the branch
+  flask finish <project> "<what is left>"
+                                    in a run here: OpenFlask carries it on at its step
+  flask pull <job>                  stop a job on OpenFlask and carry it on here
+  flask standards [refresh]         the pipelines and roles kept on this machine
+  flask reporting [on|off]          whether local runs are reported to OpenFlask (now: on unless off)
 
-FABER_URL and FABER_TOKEN override what login saved. BROWSER names the
+OPENFLASK_URL and OPENFLASK_TOKEN override what login saved. BROWSER names the
 browser to open.`;
 
 const print = (value: unknown) => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
@@ -121,7 +121,7 @@ function latest(): RestApi {
   });
 }
 
-// Faber is told what the run did, when it is reported; while it cannot be reached, that waits here.
+// OpenFlask is told what the run did, when it is reported; while it cannot be reached, that waits here.
 async function reported(api: RestApi, run: LocalRun): Promise<void> {
   // Ended: its branch is pushed and its pull request opened, as the way it ended says.
   if (!run.node && !run.published && run.outcome) {
@@ -137,7 +137,7 @@ async function reported(api: RestApi, run: LocalRun): Promise<void> {
   queue(run);
   if (!run.report) return;
   const r = await flush(api);
-  if (r.error) console.error(`(Faber could not be told yet: ${r.error}. It is kept on this machine and sent with your next faber run, next or done.)`);
+  if (r.error) console.error(`(OpenFlask could not be told yet: ${r.error}. It is kept on this machine and sent with your next flask run, next or done.)`);
 }
 
 // A run that was a stream's step has ended: the stream moves on, to its next sub-issue or its end.
@@ -145,7 +145,7 @@ async function onward(api: RestApi, run: LocalRun, accept = false): Promise<void
   const stream = readStream(cloneTop(process.cwd()));
   if (!stream || stream.state === 'done' || run.node || (stream.current && stream.current.jobId !== run.id)) return;
   const standards = cachedStandards(loadConfig().url)?.standards;
-  if (!standards) throw new Error('no standards on this machine: run "faber standards refresh"');
+  if (!standards) throw new Error('no standards on this machine: run "flask standards refresh"');
   if (await advance(api, standards, process.cwd(), console.log, accept)) {
     const step = showStep(nextStep(process.cwd(), standards));
     await reported(api, step);
@@ -165,11 +165,11 @@ function showStep(step: Step): LocalRun {
     return run;
   }
   if (step.kind === 'merge') {
-    console.log(`\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: faber done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`);
+    console.log(`\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: flask done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`);
     return run;
   }
   const how = step.where === 'subagent' ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.` : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
-  console.log(`\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: faber done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`);
+  console.log(`\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: flask done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`);
   return run;
 }
 
@@ -178,7 +178,7 @@ async function main(): Promise<void> {
   // Asking for help does nothing else, whatever command it is asked of.
   if (args.includes('--help') || args.includes('-h')) return console.log(USAGE);
   const config = loadConfig();
-  // `faber mcp` runs for as long as the agent does, so it reads the sign-in at each call: signing
+  // `flask mcp` runs for as long as the agent does, so it reads the sign-in at each call: signing
   // in again takes effect without restarting the agent.
   const api = command === 'mcp' ? latest() : new RestApi(config.url, config.token);
   const job = (): string => {
@@ -190,7 +190,7 @@ async function main(): Promise<void> {
     case 'login': {
       const withToken = args.includes('--token');
       const url = args.find((a) => !a.startsWith('--')) ?? config.url;
-      if (!url) throw new Error("say where your company's Faber is: faber login https://faber.example.com");
+      if (!url) throw new Error("say where your company's OpenFlask is: flask login https://openflask.example.com");
       let token: string | undefined;
       let lasts = '';
       if (withToken) {
@@ -217,17 +217,17 @@ async function main(): Promise<void> {
       for (const p of s.pipelines) console.log(`  ${p.id.padEnd(16)} ${p.name}${p.useWhen ? ` - ${p.useWhen}` : ''}`);
       console.log(`roles: ${s.roles.map((r) => r.id).join(', ')}
 repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
-      if (got.fresh) console.log('Run "faber setup" to bring the subagents in your agent up to date with the roles.');
+      if (got.fresh) console.log('Run "flask setup" to bring the subagents in your agent up to date with the roles.');
       return;
     }
     case 'reporting': {
       if (args[0] !== 'on' && args[0] !== 'off') {
-        console.log(`reporting is ${config.reporting ? 'on: local runs show in Faber' : 'off: local runs send nothing'}
-  faber reporting on|off`);
+        console.log(`reporting is ${config.reporting ? 'on: local runs show in OpenFlask' : 'off: local runs send nothing'}
+  flask reporting on|off`);
         return;
       }
       saveConfig({ url: config.url, token: config.token, reporting: args[0] === 'on' });
-      console.log(args[0] === 'on' ? 'reporting on: local runs show in Faber, and wait on this machine while it cannot be reached' : 'reporting off: local runs send nothing to Faber');
+      console.log(args[0] === 'on' ? 'reporting on: local runs show in OpenFlask, and wait on this machine while it cannot be reached' : 'reporting off: local runs send nothing to OpenFlask');
       return;
     }
     case 'run': {
@@ -242,11 +242,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const { rest, flags } = options(args.filter((a) => !['--local', '--report', '--no-report'].includes(a)), ['pipeline', 'project', 'base', 'issue', 'stream']);
       // A mistyped option must not become the task.
       const unknown = rest.find((a) => a.startsWith('--'));
-      if (unknown) throw new Error(`unknown option "${unknown}" for faber run (faber --help lists them)`);
+      if (unknown) throw new Error(`unknown option "${unknown}" for flask run (flask --help lists them)`);
       const said = rest.join(' ').trim();
-      if (!said && !flags.issue && !flags.stream) throw new Error('usage: faber run "<task>" | --issue <id> | --stream <parent issue> [--pipeline <id>]');
+      if (!said && !flags.issue && !flags.stream) throw new Error('usage: flask run "<task>" | --issue <id> | --stream <parent issue> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
-      if (!got.fresh) console.error(`Faber did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
+      if (!got.fresh) console.error(`OpenFlask did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
       if (flags.stream) {
         if (await startStream(api, got.standards, { directory: process.cwd(), issue: flags.stream, project: flags.project, pipeline: flags.pipeline, report }, console.log)) {
@@ -278,7 +278,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const id = job();
       const got = await loadStandards(api, config.url);
       const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
-      console.log(`stopping job ${id} on Faber and bringing it here...`);
+      console.log(`stopping job ${id} on OpenFlask and bringing it here...`);
       const run = await pull(api, id, process.cwd(), got.standards, report);
       console.log(`run ${run.id} carries on "${run.pipelineName}" here, on ${run.branch}`);
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
@@ -288,12 +288,12 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const top = cloneTop(process.cwd());
       const run = readRun(top);
       const kept = cachedStandards(config.url);
-      if (!kept) throw new Error('no standards on this machine: run "faber standards refresh"');
+      if (!kept) throw new Error('no standards on this machine: run "flask standards refresh"');
       const stream = readStream(top);
       if (!run) {
         // A stream with no run yet in hand (it could not start one, say) tries again.
         if (stream && stream.state !== 'done' && (await advance(api, kept.standards, top, console.log))) await reported(api, showStep(nextStep(top, kept.standards)));
-        else if (!stream) throw new Error('no run in this clone: start one with faber run');
+        else if (!stream) throw new Error('no run in this clone: start one with flask run');
         return;
       }
       const now = showStep(nextStep(top, kept.standards));
@@ -304,7 +304,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'done': {
       const { rest, flags } = options(args, ['commit']);
       const [outcome, ...words] = rest;
-      if (!outcome) throw new Error('usage: faber done <outcome> "<what was done>"');
+      if (!outcome) throw new Error('usage: flask done <outcome> "<what was done>"');
       const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
       console.log(`${r.run.history.at(-1)!.node}: ${outcome}${r.committed ? ' (committed)' : ''}`);
       const kept = cachedStandards(config.url);
@@ -315,9 +315,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     }
     case 'setup': {
       const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { standards: cachedStandards(config.url)?.standards ?? null });
-      if (!results.length) console.log('no coding agent found; name one: faber setup opencode|claude|codex|cursor');
+      if (!results.length) console.log('no coding agent found; name one: flask setup opencode|claude|codex|cursor');
       for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
-      if (results.length) console.log('\nRestart the agent to see the Faber tools.');
+      if (results.length) console.log('\nRestart the agent to see the OpenFlask tools.');
       if (results.some((r) => !r.ok)) process.exitCode = 1;
       return;
     }
@@ -345,21 +345,21 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'in', 'at']);
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
-      if (!project || !prompt) throw new Error(`usage: faber ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
+      if (!project || !prompt) throw new Error(`usage: flask ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
       if (flags.in && flags.at) throw new Error('say when with --in or --at, not both');
-      const r = await giveToFaber(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
-      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `faber queue     faber unschedule ${r.jobId}` : `faber wait ${r.jobId}`}`);
+      const r = await giveToFlask(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
+      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `flask queue     flask unschedule ${r.jobId}` : `flask wait ${r.jobId}`}`);
       return;
     }
     // Starts that were asked for at a time, waiting in the Queue.
     case 'stream': {
       const [project, issue] = args;
-      if (!project || !issue) throw new Error('usage: faber stream <project> <parent issue>');
+      if (!project || !issue) throw new Error('usage: flask stream <project> <parent issue>');
       const r = (await api.startStream(project, issue)) as { started: boolean; id?: string; branch?: string; subIssues?: number; reason?: string };
       if (!r.started) {
         console.log(r.reason);
         process.exitCode = 2;
-      } else console.log(`stream ${r.id}: ${r.subIssues} sub-issues, into ${r.branch}\n  faber streams`);
+      } else console.log(`stream ${r.id}: ${r.subIssues} sub-issues, into ${r.branch}\n  flask streams`);
       return;
     }
     case 'streams': {
@@ -376,7 +376,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     }
     case 'unschedule': {
       const [id] = args;
-      if (!id) throw new Error('usage: faber unschedule <id>');
+      if (!id) throw new Error('usage: flask unschedule <id>');
       await api.cancelScheduled(id);
       console.log(`${id} taken back`);
       return;
@@ -384,7 +384,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'reschedule': {
       const { rest, flags } = options(args, ['in', 'at']);
       const [id] = rest;
-      if (!id || (!flags.in && !flags.at) || (flags.in && flags.at)) throw new Error('usage: faber reschedule <id> --in <15m> | --at <16:00>');
+      if (!id || (!flags.in && !flags.at) || (flags.in && flags.at)) throw new Error('usage: flask reschedule <id> --in <15m> | --at <16:00>');
       const r = (await api.moveScheduled(id, flags.at ? { startAt: atToIso(flags.at) } : { startIn: flags.in })) as { startsAt: number };
       console.log(`${id} now starts at ${new Date(r.startsAt).toLocaleString()}`);
       return;
@@ -393,9 +393,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const { rest, flags } = options(args, ['base', 'issue']);
       const [project, branch, ...words] = rest;
       const prompt = words.join(' ').trim();
-      if (!project || !branch || !prompt) throw new Error('usage: faber verify <project> <branch> "<what it does>"');
+      if (!project || !branch || !prompt) throw new Error('usage: flask verify <project> <branch> "<what it does>"');
       const r = (await api.delegate({ project, prompt, branch, baseBranch: flags.base, issue: flags.issue })) as { jobId: string; pipeline: string };
-      console.log(`checking ${branch} of ${project} as job ${r.jobId} (${r.pipeline})\n  faber wait ${r.jobId}`);
+      console.log(`checking ${branch} of ${project} as job ${r.jobId} (${r.pipeline})\n  flask wait ${r.jobId}`);
       return;
     }
     case 'list': {
@@ -435,15 +435,15 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'followup': {
       const rest = args.slice(1);
       const message = rest.join(' ').trim();
-      if (!message) throw new Error('usage: faber followup <job> "<message>"');
+      if (!message) throw new Error('usage: flask followup <job> "<message>"');
       const r = (await api.followUp(job(), message)) as { jobId: string };
-      console.log(`follow-up queued as job ${r.jobId}\n  faber status ${r.jobId}`);
+      console.log(`follow-up queued as job ${r.jobId}\n  flask status ${r.jobId}`);
       return;
     }
     case 'merge': {
       const { flags } = options(args.slice(1), ['how']);
       const r = (await api.merge(job(), flags.how)) as { jobId: string };
-      console.log(`merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  faber wait ${r.jobId}`);
+      console.log(`merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  flask wait ${r.jobId}`);
       return;
     }
     case 'stop':
@@ -477,18 +477,18 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
           page += 1;
         }
         if (!seen) console.log('no schedules');
-      } else throw new Error('usage: faber schedules [pause <id>]');
+      } else throw new Error('usage: flask schedules [pause <id>]');
       return;
     }
     case 'report':
-      // What the progress hooks of earlier versions run; "faber setup" takes them out. It does nothing.
+      // What the progress hooks of earlier versions run; "flask setup" takes them out. It does nothing.
       return;
     case 'watch':
       await watchJob(new RestApi(config.url, config.token), job(), (line) => console.log(line));
       return;
     case 'say': {
       const text = args.slice(1).join(' ').trim();
-      if (!text) throw new Error('usage: faber say <job> "<message>"');
+      if (!text) throw new Error('usage: flask say <job> "<message>"');
       const sent = (await api.sendMessage(job(), text)) as { node: string; delivered: boolean };
       console.log(sent.delivered ? `the "${sent.node}" agent has your message` : `sent: it reaches the "${sent.node}" agent at its next step, if it takes one`);
       return;
@@ -500,7 +500,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     }
     case 'mcp': {
-      const server = new McpServer({ name: 'faber', version: '0.1.0' });
+      const server = new McpServer({ name: 'flask', version: '0.1.0' });
       registerTools(server, api);
       await server.connect(new StdioServerTransport());
       return;

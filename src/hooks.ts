@@ -1,5 +1,5 @@
-// Takes out the progress hooks earlier versions of "faber setup" installed, which reported on a step a person
-// held while Faber waited. That way of working is gone (steps run on your machine with faber run), so setup
+// Takes out the progress hooks earlier versions of "flask setup" installed, which reported on a step a person
+// held while OpenFlask waited. That way of working is gone (steps run on your machine with flask run), so setup
 // removes what it once added and leaves everything else in the agent's settings as it is.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,7 +9,7 @@ import type { AgentId } from './agents';
 export type HookResult = 'removed' | 'none';
 
 const home = (env: NodeJS.ProcessEnv): string => env.HOME ?? homedir();
-const ours = (line: unknown): boolean => typeof line === 'string' && /faber(\.js)?"? report$/.test(line);
+const ours = (line: unknown): boolean => typeof line === 'string' && /flask(\.js)?"? report$/.test(line);
 type Entry = { command?: string; hooks?: Array<{ command?: string }> };
 
 function unmerge(file: string): HookResult {
@@ -45,8 +45,8 @@ export function removeHooks(agent: AgentId, env: NodeJS.ProcessEnv): HookResult 
     case 'cursor':
       return unmerge(join(home(env), '.cursor', 'hooks.json'));
     case 'opencode': {
-      const plugin = join(env.XDG_CONFIG_HOME ?? join(home(env), '.config'), 'opencode', 'plugins', 'faber.js');
-      if (!existsSync(plugin) || !readFileSync(plugin, 'utf8').includes('Written by "faber setup"')) return 'none';
+      const plugin = join(env.XDG_CONFIG_HOME ?? join(home(env), '.config'), 'opencode', 'plugins', 'flask.js');
+      if (!existsSync(plugin) || !readFileSync(plugin, 'utf8').includes('Written by "flask setup"')) return 'none';
       rmSync(plugin);
       return 'removed';
     }

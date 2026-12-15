@@ -1,6 +1,6 @@
-// Giving work to Faber from a clone. The code looks at the clone and decides, so that nobody has to
+// Giving work to OpenFlask from a clone. The code looks at the clone and decides, so that nobody has to
 // guess: work of yours that is committed is handed over to be finished, and with none a new job
-// starts from the base branch. Faber works on a branch of its own: yours is never written.
+// starts from the base branch. OpenFlask works on a branch of its own: yours is never written.
 import { handOver, localRunHere } from './handover';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -49,7 +49,7 @@ export function inspectClone(directory: string, base?: string): Clone | null {
     origin: tryGit(top, 'config', '--get', 'remote.origin.url'),
     base: main,
     branch: tryGit(top, 'branch', '--show-current') ?? '',
-    unsaved: git(top, 'status', '--porcelain', '--', '.', ':!.faber-run'),
+    unsaved: git(top, 'status', '--porcelain', '--', '.', ':!.flask-run'),
     commits: Number(counted),
   };
 }
@@ -84,7 +84,7 @@ export interface Started {
 type GiveApi = Pick<RestApi, 'delegate' | 'projects'> & Partial<Pick<RestApi, 'handOverLocalRun' | 'reportLocalRun'>>;
 
 // Gives the work, now or, when a time is given, at that time: it waits in the Queue, with its job id already.
-export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> {
+export async function giveToFlask(api: GiveApi, given: Given): Promise<Started> {
   let startsAt: number | undefined;
   const watching: GiveApi = {
     projects: () => api.projects(),
@@ -100,7 +100,7 @@ export async function giveToFaber(api: GiveApi, given: Given): Promise<Started> 
 
 async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   if (!given.prompt.trim()) throw new Error('say what is wanted');
-  // A run of a Faber pipeline here: Faber carries it on at its step, on the same task.
+  // A run of an OpenFlask pipeline here: OpenFlask carries it on at its step, on the same task.
   const run = !given.fresh && api.handOverLocalRun && api.reportLocalRun ? localRunHere(given.directory) : null;
   if (run) {
     const r = await handOver(api as Parameters<typeof handOver>[0], given.directory, given.prompt);
@@ -115,7 +115,7 @@ async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   const started = async (extra: Partial<DelegateInput>) => (await api.delegate({ ...asked, ...extra })) as { jobId: string; pipeline?: string };
 
   if (!clone) {
-    if (!given.fresh) throw new Error(`${given.directory} is not a git clone, so Faber cannot tell whether you have work here. Give the folder of your clone of the repository, or, only if you mean to start from nothing, say fresh.`);
+    if (!given.fresh) throw new Error(`${given.directory} is not a git clone, so OpenFlask cannot tell whether you have work here. Give the folder of your clone of the repository, or, only if you mean to start from nothing, say fresh.`);
     if (given.mustFinish) throw new Error(`${given.directory} is not a git clone: there is nothing of yours to finish`);
     const r = await started({});
     return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${base ?? 'the base branch'}: no clone was given.` };
@@ -135,8 +135,8 @@ async function giveNow(api: GiveApi, given: Given): Promise<Started> {
     const r = await started({});
     return { jobId: r.jobId, pipeline: r.pipeline, mode: 'new', said: `Started a new job from ${clone.base}, leaving out the work in this clone, as asked.` };
   }
-  if (clone.unsaved) throw new Error(`you have changes that are not committed:\n${clone.unsaved}\nCommit them and give the work to Faber again to have it finished, or, only if you mean to leave them out, say fresh.`);
-  if (/^(faber|factory)\//.test(clone.branch)) throw new Error(`${clone.branch} is one of Faber's branches: ask for more on its job with followup`);
+  if (clone.unsaved) throw new Error(`you have changes that are not committed:\n${clone.unsaved}\nCommit them and give the work to OpenFlask again to have it finished, or, only if you mean to leave them out, say fresh.`);
+  if (/^(flask|factory)\//.test(clone.branch)) throw new Error(`${clone.branch} is one of OpenFlask's branches: ask for more on its job with followup`);
 
   // Work committed straight on the base branch goes up under a name of its own.
   const branch = !clone.branch || clone.branch === clone.base ? `handoff/${git(clone.top, 'rev-parse', '--short', 'HEAD')}` : clone.branch;
@@ -144,10 +144,10 @@ async function giveNow(api: GiveApi, given: Given): Promise<Started> {
   git(clone.top, 'push', 'origin', `HEAD:refs/heads/${branch}`);
   const r = await started({ continue: branch });
   const n = clone.commits;
-  return { jobId: r.jobId, pipeline: r.pipeline, mode: 'finish', branch, commits: n, said: `Continuing ${branch} (${n} commit${n === 1 ? '' : 's'} beyond ${clone.base}): Faber finishes it on a branch of its own.` };
+  return { jobId: r.jobId, pipeline: r.pipeline, mode: 'finish', branch, commits: n, said: `Continuing ${branch} (${n} commit${n === 1 ? '' : 's'} beyond ${clone.base}): OpenFlask finishes it on a branch of its own.` };
 }
 
-// Pushes the clone's branch and has Faber check it, changing nothing.
+// Pushes the clone's branch and has OpenFlask check it, changing nothing.
 export async function checkOwnBranch(api: GiveApi, given: { project: string; directory: string; prompt: string; issue?: string; baseBranch?: string }): Promise<{ jobId: string; branch: string; said: string }> {
   const project = ((await api.projects()) as Array<{ id: string; defaultBranch?: string }>).find((p) => p.id === given.project);
   const clone = inspectClone(given.directory, given.baseBranch ?? project?.defaultBranch);
@@ -157,6 +157,6 @@ export async function checkOwnBranch(api: GiveApi, given: { project: string; dir
   if (clone.commits === 0) throw new Error(`there is nothing of yours beyond ${clone.base} on ${clone.branch}`);
   git(clone.top, 'push', 'origin', `HEAD:refs/heads/${clone.branch}`);
   const r = (await api.delegate({ project: given.project, prompt: given.prompt, branch: clone.branch, baseBranch: given.baseBranch, issue: given.issue })) as { jobId: string };
-  return { jobId: r.jobId, branch: clone.branch, said: `Checking ${clone.branch} (${clone.commits} commit${clone.commits === 1 ? '' : 's'}): Faber changes nothing on it.` };
+  return { jobId: r.jobId, branch: clone.branch, said: `Checking ${clone.branch} (${clone.commits} commit${clone.commits === 1 ? '' : 's'}): OpenFlask changes nothing on it.` };
 }
 

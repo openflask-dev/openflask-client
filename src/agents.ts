@@ -1,4 +1,4 @@
-// The coding agents Faber can be connected to: where each keeps its MCP servers and skills.
+// The coding agents OpenFlask can be connected to: where each keeps its MCP servers and skills.
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,7 +11,7 @@ export interface Agent {
   id: AgentId;
   name: string;
   installed(env: NodeJS.ProcessEnv): boolean;
-  // Whether it already has an MCP server called "faber"; null when its settings cannot be read.
+  // Whether it already has an MCP server called "flask"; null when its settings cannot be read.
   connected(env: NodeJS.ProcessEnv): boolean | null;
   connect(env: NodeJS.ProcessEnv): void;
   // The user-wide folder this agent reads skills from.
@@ -60,7 +60,7 @@ const claudeSkills = (env: NodeJS.ProcessEnv): string => join(env.CLAUDE_CONFIG_
 const sharedSkills = (env: NodeJS.ProcessEnv): string => join(home(env), '.agents', 'skills');
 const cursorConfig = (env: NodeJS.ProcessEnv): string => join(home(env), '.cursor', 'mcp.json');
 // Cursor is often started from the desktop, without the shell's PATH: name both files in full.
-const cursorServer = () => ({ type: 'stdio', command: process.execPath, args: [resolve(__dirname, 'faber.js'), 'mcp'] });
+const cursorServer = () => ({ type: 'stdio', command: process.execPath, args: [resolve(__dirname, 'flask.js'), 'mcp'] });
 
 export const AGENTS: Agent[] = [
   {
@@ -71,10 +71,10 @@ export const AGENTS: Agent[] = [
       const dir = join(env.XDG_CONFIG_HOME ?? join(home(env), '.config'), 'opencode');
       return inFile([join(dir, 'opencode.json'), join(dir, 'opencode.jsonc')], (text) => {
         const mcp = (parseJsonc(text) as { mcp?: Record<string, unknown> }).mcp;
-        return Boolean((mcp?.servers as Servers)?.faber ?? mcp?.faber);
+        return Boolean((mcp?.servers as Servers)?.flask ?? mcp?.flask);
       });
     },
-    connect: (env) => run(env, 'opencode', ['mcp', 'add', 'faber', '--global', '--', 'faber', 'mcp']),
+    connect: (env) => run(env, 'opencode', ['mcp', 'add', 'flask', '--global', '--', 'flask', 'mcp']),
     skills: sharedSkills,
   },
   {
@@ -82,16 +82,16 @@ export const AGENTS: Agent[] = [
     name: 'Claude Code',
     installed: (env) => onPath('claude', env) !== null,
     connected: (env) =>
-      inFile([join(env.CLAUDE_CONFIG_DIR ?? home(env), '.claude.json')], (text) => Boolean((JSON.parse(text) as { mcpServers?: Servers }).mcpServers?.faber)),
-    connect: (env) => run(env, 'claude', ['mcp', 'add', '--scope', 'user', 'faber', '--', 'faber', 'mcp']),
+      inFile([join(env.CLAUDE_CONFIG_DIR ?? home(env), '.claude.json')], (text) => Boolean((JSON.parse(text) as { mcpServers?: Servers }).mcpServers?.flask)),
+    connect: (env) => run(env, 'claude', ['mcp', 'add', '--scope', 'user', 'flask', '--', 'flask', 'mcp']),
     skills: claudeSkills,
   },
   {
     id: 'codex',
     name: 'Codex',
     installed: (env) => onPath('codex', env) !== null,
-    connected: (env) => inFile([join(env.CODEX_HOME ?? join(home(env), '.codex'), 'config.toml')], (text) => /^\s*\[mcp_servers\.(faber|"faber")\]/m.test(text)),
-    connect: (env) => run(env, 'codex', ['mcp', 'add', 'faber', '--', 'faber', 'mcp']),
+    connected: (env) => inFile([join(env.CODEX_HOME ?? join(home(env), '.codex'), 'config.toml')], (text) => /^\s*\[mcp_servers\.(flask|"flask")\]/m.test(text)),
+    connect: (env) => run(env, 'codex', ['mcp', 'add', 'flask', '--', 'flask', 'mcp']),
     skills: sharedSkills,
   },
   {
@@ -99,7 +99,7 @@ export const AGENTS: Agent[] = [
     name: 'Cursor',
     // The editor is not always on PATH; its settings folder is.
     installed: (env) => onPath('cursor', env) !== null || onPath('cursor-agent', env) !== null || existsSync(join(home(env), '.cursor')),
-    connected: (env) => inFile([cursorConfig(env)], (text) => Boolean((parseJsonc(text) as { mcpServers?: Servers }).mcpServers?.faber)),
+    connected: (env) => inFile([cursorConfig(env)], (text) => Boolean((parseJsonc(text) as { mcpServers?: Servers }).mcpServers?.flask)),
     // Cursor has no command for this, so its settings file is edited: only strict JSON, so that
     // nothing of the person's (comments included) can be lost.
     connect: (env) => {
@@ -109,23 +109,23 @@ export const AGENTS: Agent[] = [
         try {
           settings = JSON.parse(readFileSync(file, 'utf8'));
         } catch {
-          throw new Error(`${file} is not plain JSON, so it was left alone. Add under "mcpServers": "faber": ${JSON.stringify(cursorServer())}`);
+          throw new Error(`${file} is not plain JSON, so it was left alone. Add under "mcpServers": "flask": ${JSON.stringify(cursorServer())}`);
         }
       }
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify({ ...settings, mcpServers: { ...settings.mcpServers, faber: cursorServer() } }, null, 2)}\n`);
+      writeFileSync(file, `${JSON.stringify({ ...settings, mcpServers: { ...settings.mcpServers, flask: cursorServer() } }, null, 2)}\n`);
     },
     skills: sharedSkills,
   },
 ];
 
 // The skill in this clone. It is linked, not copied, so that updating the clone updates it.
-export const skillSource = (): string => resolve(__dirname, '..', 'skills', 'faber');
+export const skillSource = (): string => resolve(__dirname, '..', 'skills', 'flask');
 
-export const hasSkill = (agent: Agent, env: NodeJS.ProcessEnv): boolean => existsSync(join(agent.skills(env), 'faber', 'SKILL.md'));
+export const hasSkill = (agent: Agent, env: NodeJS.ProcessEnv): boolean => existsSync(join(agent.skills(env), 'flask', 'SKILL.md'));
 
 export function linkSkill(agent: Agent, env: NodeJS.ProcessEnv, source = skillSource()): 'linked' | 'present' {
-  const target = join(agent.skills(env), 'faber');
+  const target = join(agent.skills(env), 'flask');
   const there = lstatSync(target, { throwIfNoEntry: false });
   if (there) {
     if (existsSync(target) && realpathSync(target) === realpathSync(source)) return 'present';

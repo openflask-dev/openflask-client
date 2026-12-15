@@ -1,4 +1,4 @@
-// `faber watch <job>`: follows what Faber's agents say and do, as it happens.
+// `flask watch <job>`: follows what OpenFlask's agents say and do, as it happens.
 import type { RestApi } from './api';
 
 export interface Conversation {
