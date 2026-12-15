@@ -15,7 +15,7 @@ function body(run: LocalRun): string {
   // number for one of the same repository.
   const line = run.closes ?? (run.issue?.includes('#') ? `Closes ${run.repo && run.issue.toLowerCase().startsWith(`${run.repo.toLowerCase()}#`) ? run.issue.slice(run.issue.indexOf('#')) : run.issue}` : undefined);
   const closes = line ? [line, ''] : [];
-  return [...closes, `Built on a developer's machine with OpenFlask's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.ticketId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
+  return [...closes, `Built on a developer's machine with OpenFlask's "${run.pipelineName}" pipeline (local run \`${run.id}\`, task \`${run.taskId}\`).`, '', run.task, '', '## Steps', ...steps].join('\n');
 }
 
 export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, directory: string, standards: Standards | null): Promise<LocalRun | null> {
@@ -43,7 +43,7 @@ export async function publish(api: Pick<RestApi, 'openLocalPullRequest'>, direct
     const title = `${run.outcome === 'taken-over' ? '[handoff] ' : ''}${runTryGit(top, 'log', '--reverse', '--format=%s', `origin/${run.baseBranch}..${run.branch}`)?.split('\n')[0] || run.task.split('\n')[0]}`.slice(0, 200);
     if (run.report) {
       try {
-        prUrl = ((await api.openLocalPullRequest(run.id, { ticketId: run.ticketId, project: run.project, branch: run.branch, baseBranch: run.baseBranch, title, body: body(run), ...(run.issue ? { issue: run.issue } : {}) })) as { url: string }).url;
+        prUrl = ((await api.openLocalPullRequest(run.id, { taskId: run.taskId, project: run.project, branch: run.branch, baseBranch: run.baseBranch, title, body: body(run), ...(run.issue ? { issue: run.issue } : {}) })) as { url: string }).url;
       } catch (e) {
         note = `OpenFlask could not open the pull request (${(e as Error).message})`;
       }

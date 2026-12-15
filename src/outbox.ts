@@ -21,7 +21,7 @@ interface Event {
 }
 
 interface Outbox {
-  run: { ticketId: string; projectId: string; pipeline: string; title: string; branch: string; baseBranch: string; startedAt: number; issue?: string };
+  run: { taskId: string; projectId: string; pipeline: string; title: string; branch: string; baseBranch: string; startedAt: number; issue?: string };
   events: Event[];
   // How many of them OpenFlask has; and whether it knows the run at all.
   sent: number;
@@ -59,7 +59,7 @@ export function queue(run: LocalRun, env: NodeJS.ProcessEnv = process.env): void
   // What was recorded already stays as it was (its time included).
   const merged = [...(kept?.events ?? []), ...events.slice(kept?.events.length ?? 0)];
   const box: Outbox = {
-    run: { ticketId: run.ticketId, projectId: run.project, pipeline: run.pipeline, title: run.task, branch: run.branch, baseBranch: run.baseBranch, startedAt: run.startedAt, ...(run.issue ? { issue: run.issue } : {}) },
+    run: { taskId: run.taskId, projectId: run.project, pipeline: run.pipeline, title: run.task, branch: run.branch, baseBranch: run.baseBranch, startedAt: run.startedAt, ...(run.issue ? { issue: run.issue } : {}) },
     events: merged,
     sent: kept?.sent ?? 0,
     started: kept?.started ?? false,

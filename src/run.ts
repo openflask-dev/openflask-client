@@ -24,7 +24,7 @@ export interface Entry {
 
 export interface LocalRun {
   id: string;
-  ticketId: string;
+  taskId: string;
   pipeline: string;
   pipelineName: string;
   spec: PipelineSpec;
@@ -194,12 +194,12 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
   if (!tryGit(top, 'rev-parse', '--verify', '--quiet', `origin/${baseBranch}`)) throw new Error(`origin/${baseBranch} is not there: is ${baseBranch} the base branch?`);
 
   let branch: string;
-  let ticketId = `tck-${hex8()}`;
+  let taskId = `tas-${hex8()}`;
   const current = tryGit(top, 'branch', '--show-current') ?? '';
   if (takes === 'job') {
     // More on the last run here: the same task and branch.
     if (!before) throw new Error(`"${choice.id}" continues a run, and there is none in this clone`);
-    ticketId = before.ticketId;
+    taskId = before.taskId;
     branch = before.branch;
     if (current !== branch) git(top, 'switch', branch);
     // Its steps are what the new run reads as the earlier one's.
@@ -214,7 +214,7 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
     if (!current || current === baseBranch) throw new Error(`"${choice.id}" checks a branch of yours: switch to it first`);
     branch = current;
   } else {
-    branch = `flask/${ticketId}${slug(opts.task) ? `-${slug(opts.task)}` : ''}`;
+    branch = `flask/${taskId}${slug(opts.task) ? `-${slug(opts.task)}` : ''}`;
     // A task starts from the base branch; work of yours (`commits`) is continued from where you are.
     git(top, 'switch', '-c', branch, '--no-track', takes === 'commits' ? 'HEAD' : `origin/${baseBranch}`);
   }
@@ -225,7 +225,7 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
   writeFileSync(join(contextDir(top), 'task.md'), `${opts.task.trim()}\n`);
   const run: LocalRun = {
     id: `run-${hex8()}`,
-    ticketId,
+    taskId,
     pipeline: choice.id,
     pipelineName: choice.name,
     spec: choice.spec,
@@ -510,7 +510,7 @@ export { git as runGit, tryGit as runTryGit, saveRun as saveRunFile };
 
 // A run carried on here from where a job on OpenFlask's servers was stopped: its task, pipeline and step, with what its
 // steps so far count for the pipeline's limits.
-export function adoptRun(standards: Standards, opts: { directory: string; job: { jobId: string; ticketId: string; project: string; task: string; pipeline: string; node: string; branch: string; baseBranch: string; trail: Array<{ stage: string; round: number; verdict: string }> }; report: boolean }): LocalRun {
+export function adoptRun(standards: Standards, opts: { directory: string; job: { jobId: string; taskId: string; project: string; task: string; pipeline: string; node: string; branch: string; baseBranch: string; trail: Array<{ stage: string; round: number; verdict: string }> }; report: boolean }): LocalRun {
   const top = cloneTop(opts.directory);
   const before = readRun(top);
   if (before?.node) throw new Error(`a run is under way here (${before.id}, at "${before.node}"): finish it or end it with flask run --stop first`);
@@ -542,7 +542,7 @@ export function adoptRun(standards: Standards, opts: { directory: string; job: {
   });
   const run: LocalRun = {
     id: `run-${hex8()}`,
-    ticketId: job.ticketId,
+    taskId: job.taskId,
     pipeline: choice.id,
     pipelineName: choice.name,
     spec: choice.spec,

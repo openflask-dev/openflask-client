@@ -211,7 +211,7 @@ async function finish(api: StreamApi, top: string, stream: LocalStream, say: (li
     const body = [...(closes ? [closes, ''] : []),`Built one sub-issue at a time on a developer's machine (stream \`${stream.id}\`):`, ...stream.done.map((d) => `- ${named(stream, d.issueId)} ${d.title}${d.prUrl ? ` (${d.prUrl})` : ' (nothing to change)'}`)].join('\n');
     try {
       stream.prUrl = stream.report
-        ? ((await api.openLocalPullRequest(stream.id, { ticketId: stream.id, project: stream.projectId, branch: stream.branch, baseBranch: stream.baseBranch, title: stream.title, body })) as { url: string }).url
+        ? ((await api.openLocalPullRequest(stream.id, { taskId: stream.id, project: stream.projectId, branch: stream.branch, baseBranch: stream.baseBranch, title: stream.title, body })) as { url: string }).url
         : gh(top, ['pr', 'create', '--base', stream.baseBranch, '--head', stream.branch, '--title', stream.title, '--body', body]).split('\n').at(-1);
     } catch (e) {
       say(`(the final pull request could not be opened: ${(e as Error).message.slice(0, 300)}. Run flask next to try again, or: gh pr create --base ${stream.baseBranch} --head ${stream.branch} --fill)`);
