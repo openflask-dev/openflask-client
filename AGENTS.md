@@ -32,5 +32,17 @@ Do not start a job as part of setting up.
 
 ## Working on this repository
 
-`npm test` builds and runs the tests. The server offers the same MCP tools at `<server>/v1/mcp`:
-keep `src/tools.ts` and `src/api.ts` the same there.
+This file is the only place with rules; `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/` and `.gemini/` only
+point here, and `npm run check` fails if one stops doing that.
+
+- `npm run check`: type check, lint, formatting, agent files. `npm test`: builds and runs the tests. Both must pass before
+  you say a change is done; say what they printed. Prettier decides formatting (`npm run format`); do not hand-format.
+- Git hooks run on commit (staged files) and on push (the check and the tests). Do not skip them; fix the cause.
+- The server offers the same MCP tools at `<server>/v1/mcp`: keep `src/tools.ts` and `src/api.ts` the same there.
+- Names: the command is `flask`, the product is OpenFlask, a request is a task (`tas-`), one execution is a job (`job-`).
+  The environment variables are `OPENFLASK_URL` and `OPENFLASK_TOKEN`.
+- A change in behaviour comes with a test. Comments say why, not what.
+- Never edit environment files, never print a token, never commit secrets.
+- Small commits, one idea each; end an AI-written commit with your `Co-Authored-By` trailer. Do not push unless asked.
+- Plans and notes go in `playground/` (git-ignored), never in a commit. No personal or deployment details in tracked files.
+- The end-user skill in `skills/flask` is for people using OpenFlask, not for changing this code.

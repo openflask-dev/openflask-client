@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { giveToFlask } from '../src/finish';
 
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' }).toString().trim();
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' })
+    .toString()
+    .trim();
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'finish-'));
@@ -22,13 +25,29 @@ function setup() {
   const started: any[] = [];
   const api = {
     delegate: async (input: unknown) => (started.push(input), { jobId: 'abcd1234', pipeline: 'standard' }),
-    projects: async () => [{ id: 'web', repoUrl: 'https://github.com/acme/app' }, { id: 'api', repoUrl: 'https://github.com/acme/api' }, { id: 'site', repoUrl: 'https://github.com/acme/app', defaultBranch: 'dev' }],
+    projects: async () => [
+      { id: 'web', repoUrl: 'https://github.com/acme/app' },
+      { id: 'api', repoUrl: 'https://github.com/acme/api' },
+      { id: 'site', repoUrl: 'https://github.com/acme/app', defaultBranch: 'dev' },
+    ],
   } as any;
-  const commit = (name: string) => (writeFileSync(join(mine, name), 'x'), git(mine, 'add', '-A'), git(mine, 'commit', '-q', '-m', name));
-  return { dir, mine, remote: join(dir, 'remote.git'), api, started, commit, give: (over: object = {}) => giveToFlask(api, { project: 'web', directory: mine, prompt: ' finish it ', ...over }) };
+  const commit = (name: string) => (
+    writeFileSync(join(mine, name), 'x'),
+    git(mine, 'add', '-A'),
+    git(mine, 'commit', '-q', '-m', name)
+  );
+  return {
+    dir,
+    mine,
+    remote: join(dir, 'remote.git'),
+    api,
+    started,
+    commit,
+    give: (over: object = {}) => giveToFlask(api, { project: 'web', directory: mine, prompt: ' finish it ', ...over }),
+  };
 }
 
-test('where the repository\'s base branch is not the host\'s default, work of yours is what is beyond that one', async () => {
+test("where the repository's base branch is not the host's default, work of yours is what is beyond that one", async () => {
   const s = setup();
   // dev is well ahead of main (the host's default), and the clone is on dev, with nothing of its own.
   git(s.mine, 'switch', '-q', '-c', 'dev');
@@ -56,7 +75,15 @@ test('no work of yours here: a new job from the base branch, and it says so', as
   const r = await s.give();
   assert.deepEqual([r.mode, r.jobId], ['new', 'abcd1234']);
   assert.match(r.said, /no work of yours/);
-  assert.deepEqual(s.started, [{ project: 'web', prompt: 'finish it' }].map((x) => ({ ...x, pipeline: undefined, baseBranch: undefined, issue: undefined })));
+  assert.deepEqual(
+    s.started,
+    [{ project: 'web', prompt: 'finish it' }].map((x) => ({
+      ...x,
+      pipeline: undefined,
+      baseBranch: undefined,
+      issue: undefined,
+    })),
+  );
   // Asking for their work to be finished has nothing to finish.
   await assert.rejects(s.give({ mustFinish: true }), /nothing of yours beyond main/);
 });
@@ -78,7 +105,7 @@ test('committed work is handed over, never started from scratch, and the branch 
   assert.equal(s.started.at(-1).continue, 'redesign');
 });
 
-test('what the agent cannot be trusted to judge is refused: unsaved changes, a wrong folder, a wrong repository, OpenFlask\'s own branch', async () => {
+test("what the agent cannot be trusted to judge is refused: unsaved changes, a wrong folder, a wrong repository, OpenFlask's own branch", async () => {
   const s = setup();
   s.commit('half.txt');
   writeFileSync(join(s.mine, 'more.txt'), 'x');

@@ -13,7 +13,10 @@ test('flask checkout switches to the branch, only inside a clone of that reposit
   assert.equal(remoteRepo('https://evil.example/acme/app'), null);
 
   const dir = mkdtempSync(join(tmpdir(), 'checkout-'));
-  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' }).toString().trim();
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'pipe' })
+      .toString()
+      .trim();
   git(dir, 'init', '-q', '-b', 'main', 'remote');
   git(join(dir, 'remote'), 'commit', '-q', '--allow-empty', '-m', 'init');
   git(dir, 'clone', '-q', 'remote', 'mine');
@@ -46,5 +49,8 @@ test('wait returns when the job ends, and treats a not-yet-started job as queued
   const phases: string[] = [];
   const r = await waitForJob(api, 'a', 5000, 10, (p) => phases.push(p));
   assert.deepEqual([r.done, r.workflowStatus, phases], [true, 'COMPLETED', ['build', 'done']]);
-  assert.equal((await waitForJob({ status: async () => ({ workflowStatus: 'RUNNING', phase: 'build' }) }, 'a', 30, 10)).done, false);
+  assert.equal(
+    (await waitForJob({ status: async () => ({ workflowStatus: 'RUNNING', phase: 'build' }) }, 'a', 30, 10)).done,
+    false,
+  );
 });

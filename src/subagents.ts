@@ -21,7 +21,10 @@ const MARK = '<!-- written by "flask setup" from the company\'s standards; it is
 function file(agent: AgentId, role: Standards['roles'][number]): string {
   const name = subagentName(role.id);
   const description = `OpenFlask's ${role.label.toLowerCase()} (${role.description || role.id}). Use it for a step of an OpenFlask pipeline run on this machine when "flask next" says to run the step with ${name}.`;
-  const front = agent === 'claude' ? `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---` : `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n---`;
+  const front =
+    agent === 'claude'
+      ? `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---`
+      : `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n---`;
   return `${front}\n${MARK}\n\nYou are OpenFlask's ${role.label.toLowerCase()}, running one step of an OpenFlask pipeline on the person's machine. The step is written in .flask-run/STEP.md in the clone you are given: read it and do exactly that step, nothing more. When it is done, run the "flask done" command it ends with, and say in your reply what you did and which outcome you gave.\n\n${role.instructions}\n`;
 }
 
@@ -29,7 +32,11 @@ export type SubagentResult = { written: number; unchanged: number; skipped: stri
 
 // Writes or updates the subagents; a file of the same name that is not ours is left alone. Null where the
 // harness has no subagents.
-export function installSubagents(agent: AgentId, standards: Standards, env: NodeJS.ProcessEnv = process.env): SubagentResult {
+export function installSubagents(
+  agent: AgentId,
+  standards: Standards,
+  env: NodeJS.ProcessEnv = process.env,
+): SubagentResult {
   const dir = folder(agent, env);
   if (!dir) return null;
   mkdirSync(dir, { recursive: true });

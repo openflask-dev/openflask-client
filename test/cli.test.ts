@@ -18,7 +18,18 @@ test('login saves what the server accepts; commands and agent tools use it', asy
   const server = createServer((req, res) => {
     seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
     const ok = req.headers.authorization === 'Bearer good';
-    const schedule = (id: string) => ({ id, name: `Task ${id}`, state: 'paused', note: 'by hand', schedule: '0 3 * * *', timezone: 'UTC', nextRunAt: null, spentUsd: 1, monthlyBudgetUsd: 5, projects: ['web-app'] });
+    const schedule = (id: string) => ({
+      id,
+      name: `Task ${id}`,
+      state: 'paused',
+      note: 'by hand',
+      schedule: '0 3 * * *',
+      timezone: 'UTC',
+      nextRunAt: null,
+      spentUsd: 1,
+      monthlyBudgetUsd: 5,
+      projects: ['web-app'],
+    });
     const body = !ok
       ? { error: 'unauthenticated' }
       : req.url === '/v1/projects'
@@ -34,7 +45,9 @@ test('login saves what the server accepts; commands and agent tools use it', asy
   const env = { PATH: process.env.PATH ?? '', OPENFLASK_CONFIG: config };
   const run = (args: string[], input = '') =>
     new Promise<{ code: number; out: string }>((done) => {
-      const child = execFile(process.execPath, [flask, ...args], { env }, (error, stdout, stderr) => done({ code: error ? 1 : 0, out: stdout + stderr }));
+      const child = execFile(process.execPath, [flask, ...args], { env }, (error, stdout, stderr) =>
+        done({ code: error ? 1 : 0, out: stdout + stderr }),
+      );
       child.stdin?.end(input);
     });
 
@@ -66,7 +79,10 @@ test('login saves what the server accepts; commands and agent tools use it', asy
     const client = new Client({ name: 'test', version: '1' });
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [flask, 'mcp'], env }));
     const names = (await client.listTools()).tools.map((t) => t.name);
-    assert.ok(['projects', 'delegate', 'checkout', 'followup', 'merge'].every((n) => names.includes(n)), names.join());
+    assert.ok(
+      ['projects', 'delegate', 'checkout', 'followup', 'merge'].every((n) => names.includes(n)),
+      names.join(),
+    );
     const answer = (await client.callTool({ name: 'projects', arguments: {} })) as { content: { text: string }[] };
     assert.match(answer.content[0].text, /web-app/);
     await client.close();

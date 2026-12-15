@@ -10,7 +10,13 @@ export interface WaitResult {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function waitForJob(api: Pick<FactoryApi, 'status'>, jobId: string, timeoutMs: number, everyMs = 3000, onPhase?: (phase: string) => void): Promise<WaitResult> {
+export async function waitForJob(
+  api: Pick<FactoryApi, 'status'>,
+  jobId: string,
+  timeoutMs: number,
+  everyMs = 3000,
+  onPhase?: (phase: string) => void,
+): Promise<WaitResult> {
   const deadline = Date.now() + timeoutMs;
   let last: WaitResult = { done: false, jobId, workflowStatus: 'QUEUED', phase: null };
   let seen: string | null = null;

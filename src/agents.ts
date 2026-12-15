@@ -1,6 +1,16 @@
 // The coding agents OpenFlask can be connected to: where each keeps its MCP servers and skills.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 
@@ -55,12 +65,17 @@ const run = (env: NodeJS.ProcessEnv, command: string, args: string[]): void => {
   }
 };
 
-const claudeSkills = (env: NodeJS.ProcessEnv): string => join(env.CLAUDE_CONFIG_DIR ?? join(home(env), '.claude'), 'skills');
+const claudeSkills = (env: NodeJS.ProcessEnv): string =>
+  join(env.CLAUDE_CONFIG_DIR ?? join(home(env), '.claude'), 'skills');
 // Read by OpenCode, Codex and Cursor alike.
 const sharedSkills = (env: NodeJS.ProcessEnv): string => join(home(env), '.agents', 'skills');
 const cursorConfig = (env: NodeJS.ProcessEnv): string => join(home(env), '.cursor', 'mcp.json');
 // Cursor is often started from the desktop, without the shell's PATH: name both files in full.
-const cursorServer = () => ({ type: 'stdio', command: process.execPath, args: [resolve(__dirname, 'flask.js'), 'mcp'] });
+const cursorServer = () => ({
+  type: 'stdio',
+  command: process.execPath,
+  args: [resolve(__dirname, 'flask.js'), 'mcp'],
+});
 
 export const AGENTS: Agent[] = [
   {
@@ -82,7 +97,9 @@ export const AGENTS: Agent[] = [
     name: 'Claude Code',
     installed: (env) => onPath('claude', env) !== null,
     connected: (env) =>
-      inFile([join(env.CLAUDE_CONFIG_DIR ?? home(env), '.claude.json')], (text) => Boolean((JSON.parse(text) as { mcpServers?: Servers }).mcpServers?.flask)),
+      inFile([join(env.CLAUDE_CONFIG_DIR ?? home(env), '.claude.json')], (text) =>
+        Boolean((JSON.parse(text) as { mcpServers?: Servers }).mcpServers?.flask),
+      ),
     connect: (env) => run(env, 'claude', ['mcp', 'add', '--scope', 'user', 'flask', '--', 'flask', 'mcp']),
     skills: claudeSkills,
   },
@@ -90,7 +107,10 @@ export const AGENTS: Agent[] = [
     id: 'codex',
     name: 'Codex',
     installed: (env) => onPath('codex', env) !== null,
-    connected: (env) => inFile([join(env.CODEX_HOME ?? join(home(env), '.codex'), 'config.toml')], (text) => /^\s*\[mcp_servers\.(flask|"flask")\]/m.test(text)),
+    connected: (env) =>
+      inFile([join(env.CODEX_HOME ?? join(home(env), '.codex'), 'config.toml')], (text) =>
+        /^\s*\[mcp_servers\.(flask|"flask")\]/m.test(text),
+      ),
     connect: (env) => run(env, 'codex', ['mcp', 'add', 'flask', '--', 'flask', 'mcp']),
     skills: sharedSkills,
   },
@@ -98,8 +118,10 @@ export const AGENTS: Agent[] = [
     id: 'cursor',
     name: 'Cursor',
     // The editor is not always on PATH; its settings folder is.
-    installed: (env) => onPath('cursor', env) !== null || onPath('cursor-agent', env) !== null || existsSync(join(home(env), '.cursor')),
-    connected: (env) => inFile([cursorConfig(env)], (text) => Boolean((parseJsonc(text) as { mcpServers?: Servers }).mcpServers?.flask)),
+    installed: (env) =>
+      onPath('cursor', env) !== null || onPath('cursor-agent', env) !== null || existsSync(join(home(env), '.cursor')),
+    connected: (env) =>
+      inFile([cursorConfig(env)], (text) => Boolean((parseJsonc(text) as { mcpServers?: Servers }).mcpServers?.flask)),
     // Cursor has no command for this, so its settings file is edited: only strict JSON, so that
     // nothing of the person's (comments included) can be lost.
     connect: (env) => {
@@ -109,11 +131,16 @@ export const AGENTS: Agent[] = [
         try {
           settings = JSON.parse(readFileSync(file, 'utf8'));
         } catch {
-          throw new Error(`${file} is not plain JSON, so it was left alone. Add under "mcpServers": "flask": ${JSON.stringify(cursorServer())}`);
+          throw new Error(
+            `${file} is not plain JSON, so it was left alone. Add under "mcpServers": "flask": ${JSON.stringify(cursorServer())}`,
+          );
         }
       }
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify({ ...settings, mcpServers: { ...settings.mcpServers, flask: cursorServer() } }, null, 2)}\n`);
+      writeFileSync(
+        file,
+        `${JSON.stringify({ ...settings, mcpServers: { ...settings.mcpServers, flask: cursorServer() } }, null, 2)}\n`,
+      );
     },
     skills: sharedSkills,
   },
@@ -122,7 +149,8 @@ export const AGENTS: Agent[] = [
 // The skill in this clone. It is linked, not copied, so that updating the clone updates it.
 export const skillSource = (): string => resolve(__dirname, '..', 'skills', 'flask');
 
-export const hasSkill = (agent: Agent, env: NodeJS.ProcessEnv): boolean => existsSync(join(agent.skills(env), 'flask', 'SKILL.md'));
+export const hasSkill = (agent: Agent, env: NodeJS.ProcessEnv): boolean =>
+  existsSync(join(agent.skills(env), 'flask', 'SKILL.md'));
 
 export function linkSkill(agent: Agent, env: NodeJS.ProcessEnv, source = skillSource()): 'linked' | 'present' {
   const target = join(agent.skills(env), 'flask');
@@ -130,7 +158,10 @@ export function linkSkill(agent: Agent, env: NodeJS.ProcessEnv, source = skillSo
   if (there) {
     if (existsSync(target) && realpathSync(target) === realpathSync(source)) return 'present';
     // A link into a clone that has since moved or gone is ours to replace; anything else is not.
-    if (!there.isSymbolicLink() || existsSync(target)) throw new Error(`${target} already exists and is something else (${there.isSymbolicLink() ? readlinkSync(target) : 'not a link'}): left alone`);
+    if (!there.isSymbolicLink() || existsSync(target))
+      throw new Error(
+        `${target} already exists and is something else (${there.isSymbolicLink() ? readlinkSync(target) : 'not a link'}): left alone`,
+      );
     rmSync(target);
   }
   mkdirSync(dirname(target), { recursive: true });

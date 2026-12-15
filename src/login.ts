@@ -30,7 +30,9 @@ export async function signInOffered(url: string): Promise<'browser' | 'none'> {
   } else if (res.status === 404) {
     return 'none';
   }
-  throw new Error(`${url} does not offer sign-in through the browser: it needs updating, or use "flask login ${url} --token"`);
+  throw new Error(
+    `${url} does not offer sign-in through the browser: it needs updating, or use "flask login ${url} --token"`,
+  );
 }
 
 export function openBrowser(url: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -41,7 +43,8 @@ export function openBrowser(url: string, env: NodeJS.ProcessEnv = process.env): 
   child.unref();
 }
 
-const page = (text: string): string => `<!doctype html><meta charset="utf-8"><title>OpenFlask</title><body style="font:16px system-ui;margin:15vh auto;max-width:26em;text-align:center"><p>${text}</p>`;
+const page = (text: string): string =>
+  `<!doctype html><meta charset="utf-8"><title>OpenFlask</title><body style="font:16px system-ui;margin:15vh auto;max-width:26em;text-align:center"><p>${text}</p>`;
 
 export async function browserLogin(url: string, show: (address: string) => void, waitMs = WAIT_MS): Promise<Login> {
   const verifier = randomBytes(32).toString('base64url');
@@ -61,7 +64,8 @@ export async function browserLogin(url: string, show: (address: string) => void,
           res.writeHead(404).end();
           return;
         }
-        const reply = (status: number, text: string) => res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text));
+        const reply = (status: number, text: string) =>
+          res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text));
         try {
           const exchanged = await fetch(`${trim(url)}/auth/cli/token`, {
             method: 'POST',

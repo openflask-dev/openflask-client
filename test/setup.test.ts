@@ -1,6 +1,15 @@
 // `flask setup` and `flask doctor` in an empty home, with stand-ins for the agents' commands.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -22,21 +31,37 @@ function machine(...agents: string[]) {
   }
   const env: NodeJS.ProcessEnv = { PATH: bin, HOME: join(root, 'home'), OPENFLASK_CONFIG: join(root, 'config.json') };
   mkdirSync(env.HOME!);
-  return { root, env, home: env.HOME!, ran: () => (existsSync(join(root, 'ran')) ? readFileSync(join(root, 'ran'), 'utf8').trim().split('\n') : []) };
+  return {
+    root,
+    env,
+    home: env.HOME!,
+    ran: () => (existsSync(join(root, 'ran')) ? readFileSync(join(root, 'ran'), 'utf8').trim().split('\n') : []),
+  };
 }
 
 test('setup connects the agents it finds and installs the skill', () => {
   const m = machine('opencode', 'claude', 'codex');
   mkdirSync(join(m.home, '.cursor'));
   writeFileSync(join(m.home, '.cursor', 'mcp.json'), '{"mcpServers":{"other":{"command":"x"}},"keep":1}');
-  assert.deepEqual(setup([], m.env).map((r) => [r.agent, r.ok]), [['OpenCode', true], ['Claude Code', true], ['Codex', true], ['Cursor', true]]);
+  assert.deepEqual(
+    setup([], m.env).map((r) => [r.agent, r.ok]),
+    [
+      ['OpenCode', true],
+      ['Claude Code', true],
+      ['Codex', true],
+      ['Cursor', true],
+    ],
+  );
   assert.deepEqual(m.ran(), [
     'opencode mcp add flask --global -- flask mcp',
     'claude mcp add --scope user flask -- flask mcp',
     'codex mcp add flask -- flask mcp',
   ]);
   const cursor = JSON.parse(readFileSync(join(m.home, '.cursor', 'mcp.json'), 'utf8'));
-  assert.deepEqual([cursor.keep, cursor.mcpServers.other, cursor.mcpServers.flask.args], [1, { command: 'x' }, [resolve('dist/flask.js'), 'mcp']]);
+  assert.deepEqual(
+    [cursor.keep, cursor.mcpServers.other, cursor.mcpServers.flask.args],
+    [1, { command: 'x' }, [resolve('dist/flask.js'), 'mcp']],
+  );
   for (const dir of ['.claude', '.agents']) {
     assert.equal(readlinkSync(join(m.home, dir, 'skills', 'flask')), resolve('skills/flask'));
     assert.match(readFileSync(join(m.home, dir, 'skills', 'flask', 'SKILL.md'), 'utf8'), /^---\nname: flask\n/);
@@ -67,9 +92,16 @@ test('doctor says what is missing, then that all is well', async () => {
   assert.deepEqual([first.ok, first.checks.filter((c) => !c.ok).map((c) => c.id)], [false, ['login', 'agents']]);
   assert.match(first.checks.find((c) => c.id === 'login')!.fix!, /sign in in the browser/);
 
-  const server = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(req.url === '/v1/projects' ? [{ id: 'web' }] : { email: 'dev@example.invalid' })));
+  const server = createServer((req, res) =>
+    res
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify(req.url === '/v1/projects' ? [{ id: 'web' }] : { email: 'dev@example.invalid' })),
+  );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  writeFileSync(m.env.OPENFLASK_CONFIG!, JSON.stringify({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: 't' }));
+  writeFileSync(
+    m.env.OPENFLASK_CONFIG!,
+    JSON.stringify({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: 't' }),
+  );
   mkdirSync(join(m.home, '.codex'));
   writeFileSync(join(m.home, '.codex', 'config.toml'), '[mcp_servers.flask]\ncommand = "flask"\n');
   setup(['codex'], m.env);

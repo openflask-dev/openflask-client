@@ -25,24 +25,56 @@ export const issueNamedIn = (task: string): string | undefined => {
   if (!opening) return undefined;
   const rest = task.slice(opening[0].length);
   // A number needs "issue", "bug" or "#"; a key such as ENG-12 (in capitals) names itself.
-  return /^(?:(?:issue|bug)\s+#?|#)(\d+)\b/i.exec(rest)?.[1] ?? /^(?:(?:[Ii]ssue|[Bb]ug)\s+)?([A-Z][A-Z0-9]{0,9}-\d+)\b/.exec(rest)?.[1];
+  return (
+    /^(?:(?:issue|bug)\s+#?|#)(\d+)\b/i.exec(rest)?.[1] ??
+    /^(?:(?:[Ii]ssue|[Bb]ug)\s+)?([A-Z][A-Z0-9]{0,9}-\d+)\b/.exec(rest)?.[1]
+  );
 };
 
-const compose =(title: string, body: string, comments: string[]): string => [title, body, ...comments].filter(Boolean).join('\n\n').trim();
+const compose = (title: string, body: string, comments: string[]): string =>
+  [title, body, ...comments].filter(Boolean).join('\n\n').trim();
 
-export async function readIssue(api: Pick<RestApi, 'issue'>, standards: Standards, directory: string, wanted: string, project?: string): Promise<Issue> {
+export async function readIssue(
+  api: Pick<RestApi, 'issue'>,
+  standards: Standards,
+  directory: string,
+  wanted: string,
+  project?: string,
+): Promise<Issue> {
   const repo = repositoryOf(cloneTop(directory), standards, project);
   const name = remoteRepo(repo.repoUrl);
   const number = /^(?:[\w.-]+\/[\w.-]+)?#?(\d+)$/.exec(wanted.trim())?.[1];
   // The number alone goes into the address: the repository is the clone's.
   const ask = number ?? wanted.trim();
   try {
-    const found = (await api.issue(repo.id, ask)) as { issue: string; ref?: string; closes?: string; title: string; body: string; comments?: string[] };
-    return { id: found.issue, ...(found.ref ? { ref: found.ref } : {}), ...(found.closes ? { closes: found.closes } : {}), text: compose(found.title, found.body, found.comments ?? []) };
+    const found = (await api.issue(repo.id, ask)) as {
+      issue: string;
+      ref?: string;
+      closes?: string;
+      title: string;
+      body: string;
+      comments?: string[];
+    };
+    return {
+      id: found.issue,
+      ...(found.ref ? { ref: found.ref } : {}),
+      ...(found.closes ? { closes: found.closes } : {}),
+      text: compose(found.title, found.body, found.comments ?? []),
+    };
   } catch (e) {
-    if (!number || !name || !onPath('gh', process.env)) throw new Error(`issue ${wanted} could not be read: ${(e as Error).message}`);
-    const out = execFileSync('gh', ['issue', 'view', number, '-R', name, '--json', 'title,body,comments'], { stdio: 'pipe' }).toString();
+    if (!number || !name || !onPath('gh', process.env))
+      throw new Error(`issue ${wanted} could not be read: ${(e as Error).message}`);
+    const out = execFileSync('gh', ['issue', 'view', number, '-R', name, '--json', 'title,body,comments'], {
+      stdio: 'pipe',
+    }).toString();
     const found = JSON.parse(out) as { title: string; body: string; comments: Array<{ body: string }> };
-    return { id: `${name}#${number}`, text: compose(found.title, found.body, found.comments.map((c) => c.body)) };
+    return {
+      id: `${name}#${number}`,
+      text: compose(
+        found.title,
+        found.body,
+        found.comments.map((c) => c.body),
+      ),
+    };
   }
 }

@@ -4,7 +4,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-
 export interface ClientConfig {
   url: string;
   token?: string;
@@ -22,7 +21,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ClientConfig {
   const url = env.OPENFLASK_URL ?? saved.url ?? '';
   // A saved token belongs to the server it was saved for.
   const savedToken = !env.OPENFLASK_URL || env.OPENFLASK_URL === saved.url ? saved.token : undefined;
-  return { url, token: env.OPENFLASK_TOKEN ?? savedToken, reporting: env.OPENFLASK_REPORTING ? env.OPENFLASK_REPORTING !== 'off' : saved.reporting !== false };
+  return {
+    url,
+    token: env.OPENFLASK_TOKEN ?? savedToken,
+    reporting: env.OPENFLASK_REPORTING ? env.OPENFLASK_REPORTING !== 'off' : saved.reporting !== false,
+  };
 }
 
 export function saveConfig(config: ClientConfig, env: NodeJS.ProcessEnv = process.env): string {

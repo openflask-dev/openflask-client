@@ -32,12 +32,33 @@ export interface PipelineSpec {
 
 export interface Standards {
   version: string;
-  pipelines: Array<{ id: string; name: string; description: string; useWhen: string; takes: string; spec: PipelineSpec }>;
-  roles: Array<{ id: string; label: string; description: string; instructions: string; skills: Array<{ id: string; body: string }>; shell: boolean }>;
+  pipelines: Array<{
+    id: string;
+    name: string;
+    description: string;
+    useWhen: string;
+    takes: string;
+    spec: PipelineSpec;
+  }>;
+  roles: Array<{
+    id: string;
+    label: string;
+    description: string;
+    instructions: string;
+    skills: Array<{ id: string; body: string }>;
+    shell: boolean;
+  }>;
   checks: { alwaysProtected: string[]; secretPattern: string };
   // What each way of ending does to the repository (missing from standards kept before it was sent).
   outcomes?: Record<string, { push: boolean; pr: boolean }>;
-  repositories: Array<{ id: string; repoUrl: string; defaultBranch: string; checkCommand: string; protectedPaths: string[]; setup?: string }>;
+  repositories: Array<{
+    id: string;
+    repoUrl: string;
+    defaultBranch: string;
+    checkCommand: string;
+    protectedPaths: string[];
+    setup?: string;
+  }>;
 }
 
 interface Cached {
@@ -46,9 +67,13 @@ interface Cached {
   standards: Standards;
 }
 
-export const standardsPath = (env: NodeJS.ProcessEnv = process.env): string => join(dirname(configPath(env)), 'standards.json');
+export const standardsPath = (env: NodeJS.ProcessEnv = process.env): string =>
+  join(dirname(configPath(env)), 'standards.json');
 
-export function cachedStandards(url: string, env: NodeJS.ProcessEnv = process.env): (Cached & { stale?: string }) | null {
+export function cachedStandards(
+  url: string,
+  env: NodeJS.ProcessEnv = process.env,
+): (Cached & { stale?: string }) | null {
   const path = standardsPath(env);
   if (!existsSync(path)) return null;
   try {
@@ -68,7 +93,11 @@ function save(cached: Cached, env: NodeJS.ProcessEnv): void {
 
 // The standards to run by: fetched when the server answers within `waitMs`, else the copy kept here. Fails only
 // when there is neither.
-export async function loadStandards(api: Pick<RestApi, 'standards'>, url: string, opts: { waitMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<{ standards: Standards; fresh: boolean; fetchedAt: number; why?: string }> {
+export async function loadStandards(
+  api: Pick<RestApi, 'standards'>,
+  url: string,
+  opts: { waitMs?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<{ standards: Standards; fresh: boolean; fetchedAt: number; why?: string }> {
   const env = opts.env ?? process.env;
   const kept = cachedStandards(url, env);
   try {
@@ -77,7 +106,10 @@ export async function loadStandards(api: Pick<RestApi, 'standards'>, url: string
     save({ url, fetchedAt, standards }, env);
     return { standards, fresh: true, fetchedAt };
   } catch (e) {
-    if (!kept) throw new Error(`no copy of the standards on this machine, and the server cannot give one (${(e as Error).message}). Run "flask standards refresh" once it answers.`);
+    if (!kept)
+      throw new Error(
+        `no copy of the standards on this machine, and the server cannot give one (${(e as Error).message}). Run "flask standards refresh" once it answers.`,
+      );
     return { standards: kept.standards, fresh: false, fetchedAt: kept.fetchedAt, why: (e as Error).message };
   }
 }

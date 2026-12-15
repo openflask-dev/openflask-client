@@ -26,7 +26,9 @@ function unmerge(file: string): HookResult {
   let changed = false;
   const kept: Record<string, Entry[]> = {};
   for (const [event, list] of Object.entries(hooks)) {
-    const rest = Array.isArray(list) ? list.filter((e) => !(ours(e.command) || e.hooks?.some((h) => ours(h.command)))) : list;
+    const rest = Array.isArray(list)
+      ? list.filter((e) => !(ours(e.command) || e.hooks?.some((h) => ours(h.command))))
+      : list;
     if (Array.isArray(list) && rest.length !== list.length) changed = true;
     if (!Array.isArray(rest) || rest.length) kept[event] = rest;
   }

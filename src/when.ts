@@ -23,7 +23,9 @@ export function atToIso(text: string, now: Date = new Date()): string {
     return at.toISOString();
   }
   if (/(Z|[+-]\d{2}:?\d{2})$/i.test(value) && !Number.isNaN(Date.parse(value))) return new Date(value).toISOString();
-  throw new Error(`"${text}": write a time of day (16:00), a date and time (${pad(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} 16:00), or one with its zone (…T16:00:00+01:00)`);
+  throw new Error(
+    `"${text}": write a time of day (16:00), a date and time (${pad(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} 16:00), or one with its zone (…T16:00:00+01:00)`,
+  );
 }
 
 // How a start is said back to the person: its time in their zone.

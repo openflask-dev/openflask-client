@@ -67,7 +67,12 @@ export class RestApi implements FactoryApi {
     private readonly token?: string,
   ) {}
 
-  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, timeoutMs = 60_000): Promise<unknown> {
+  private async call(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown,
+    timeoutMs = 60_000,
+  ): Promise<unknown> {
     if (!this.url) throw new ApiError('not signed in: run "flask login <your company\'s OpenFlask address>"', 0);
     let res: Response;
     try {
@@ -78,6 +83,7 @@ export class RestApi implements FactoryApi {
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
           ...(body ? { 'content-type': 'application/json' } : {}),
         },
+        // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- body is undefined for a GET
         body: body ? JSON.stringify(body) : undefined,
         // A redirect would send the token somewhere else.
         redirect: 'error',
@@ -100,12 +106,15 @@ export class RestApi implements FactoryApi {
   standards = (timeoutMs = 60_000) => this.call('GET', '/standards', undefined, timeoutMs);
   // What happened in a run on this machine, for OpenFlask's record of it.
   // Opens the pull request of a run on this machine, from the branch it pushed; OpenFlask then follows it.
-  openLocalPullRequest = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/pull-request`, body, 30_000);
+  openLocalPullRequest = (id: string, body: unknown) =>
+    this.call('POST', `/local-runs/${encodeURIComponent(id)}/pull-request`, body, 30_000);
   // Hands a run on this machine to OpenFlask, which carries it on at its step.
-  handOverLocalRun = (id: string, body: unknown) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/hand-over`, body, 120_000);
+  handOverLocalRun = (id: string, body: unknown) =>
+    this.call('POST', `/local-runs/${encodeURIComponent(id)}/hand-over`, body, 120_000);
   // Stops a running job so that it is carried on here.
   pull = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/pull`);
-  reportLocalRun = (id: string, run: unknown, events: unknown[], timeoutMs = 60_000) => this.call('POST', `/local-runs/${encodeURIComponent(id)}/events`, { run, events }, timeoutMs);
+  reportLocalRun = (id: string, run: unknown, events: unknown[], timeoutMs = 60_000) =>
+    this.call('POST', `/local-runs/${encodeURIComponent(id)}/events`, { run, events }, timeoutMs);
   streams = () => this.call('GET', '/streams');
   startStream = (project: string, issue: string) => this.call('POST', '/streams', { project, issue });
   // Work on a timetable. Only listing and pausing: running and resuming are done in the dashboard.
@@ -120,12 +129,20 @@ export class RestApi implements FactoryApi {
     return all.filter((p) => p.choosable);
   };
   // An issue of a repository, with its comments, as the task of a run here.
-  issue = (project: string, issue: string) => this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}`, undefined, 15_000);
+  issue = (project: string, issue: string) =>
+    this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}`, undefined, 15_000);
   // A parent issue with its sub-issues, and what is told of a stream run here.
-  issueTree = (project: string, issue: string) => this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/sub-issues`);
+  issueTree = (project: string, issue: string) =>
+    this.call('GET', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/sub-issues`);
   reportLocalStream = (stream: unknown) => this.call('POST', '/local-streams', stream, 15_000);
   // Marks a stream's step finished in the tracker, saying why.
-  finishIssue = (project: string, issue: string, comment: string) => this.call('POST', `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/finish`, { comment }, 15_000);
+  finishIssue = (project: string, issue: string, comment: string) =>
+    this.call(
+      'POST',
+      `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}/finish`,
+      { comment },
+      15_000,
+    );
   list = () => this.call('GET', '/jobs');
   status = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}`);
   result = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/result`);
@@ -134,17 +151,24 @@ export class RestApi implements FactoryApi {
   task = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/task`);
   queue = () => this.call('GET', '/jobs/queue');
   cancelScheduled = (id: string) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/cancel`);
-  moveScheduled = (id: string, when: StartWhen) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/move`, when);
+  moveScheduled = (id: string, when: StartWhen) =>
+    this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/move`, when);
   startScheduledNow = (id: string) => this.call('POST', `/jobs/scheduled/${encodeURIComponent(id)}/start-now`);
   stop = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/stop`);
-  followUp = (jobId: string, message: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
-  merge = (jobId: string, how?: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});
+  followUp = (jobId: string, message: string) =>
+    this.call('POST', `/jobs/${encodeURIComponent(jobId)}/followup`, { message });
+  merge = (jobId: string, how?: string) =>
+    this.call('POST', `/jobs/${encodeURIComponent(jobId)}/merge`, how ? { request: how } : {});
   // Taking and handing back a step need your clone, so only this client does them.
   // Taking over a running step waits for its agent to stop and its work to be saved.
   // A message waits for the agent to take it in.
-  sendMessage = (jobId: string, text: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/message`, { text }, 90_000);
+  sendMessage = (jobId: string, text: string) =>
+    this.call('POST', `/jobs/${encodeURIComponent(jobId)}/message`, { text }, 90_000);
   conversation = (jobId: string) => this.call('GET', `/jobs/${encodeURIComponent(jobId)}/conversation`);
   retry = (jobId: string) => this.call('POST', `/jobs/${encodeURIComponent(jobId)}/retry`);
   artifacts = (jobId: string, path?: string) =>
-    this.call('GET', `/jobs/${encodeURIComponent(jobId)}/artifacts${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`);
+    this.call(
+      'GET',
+      `/jobs/${encodeURIComponent(jobId)}/artifacts${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`,
+    );
 }

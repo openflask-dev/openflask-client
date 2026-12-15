@@ -3,7 +3,6 @@
 // a token. `flask mcp` serves the same operations to any MCP-capable agent over stdio.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { RestApi } from './api';
@@ -20,7 +19,16 @@ import { pull } from './handover';
 import { publish } from './publish';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
-import { done as stepDone, next as nextStep, readRun, cloneTop, startRun, stopRun, type LocalRun, type Step } from './run';
+import {
+  done as stepDone,
+  next as nextStep,
+  readRun,
+  cloneTop,
+  startRun,
+  stopRun,
+  type LocalRun,
+  type Step,
+} from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
 
@@ -113,11 +121,13 @@ function options(args: string[], names: string[]): { rest: string[]; flags: Reco
 
 function latest(): RestApi {
   return new Proxy({} as RestApi, {
-    get: (_target, name) => (...args: unknown[]) => {
-      const { url, token } = loadConfig();
-      const api = new RestApi(url, token) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>;
-      return api[name](...args);
-    },
+    get:
+      (_target, name) =>
+      (...args: unknown[]) => {
+        const { url, token } = loadConfig();
+        const api = new RestApi(url, token) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>;
+        return api[name](...args);
+      },
   });
 }
 
@@ -131,13 +141,19 @@ async function reported(api: RestApi, run: LocalRun): Promise<void> {
       const p = done.published;
       if (p.prUrl) console.log(`Pull request: ${p.prUrl}`);
       else if (p.pushed) console.log(`Pushed ${done.branch}.`);
-      if (p.note) console.log(`(${p.note}. To open it yourself: gh pr create --base ${done.baseBranch} --head ${done.branch} --fill)`);
+      if (p.note)
+        console.log(
+          `(${p.note}. To open it yourself: gh pr create --base ${done.baseBranch} --head ${done.branch} --fill)`,
+        );
     }
   }
   queue(run);
   if (!run.report) return;
   const r = await flush(api);
-  if (r.error) console.error(`(OpenFlask could not be told yet: ${r.error}. It is kept on this machine and sent with your next flask run, next or done.)`);
+  if (r.error)
+    console.error(
+      `(OpenFlask could not be told yet: ${r.error}. It is kept on this machine and sent with your next flask run, next or done.)`,
+    );
 }
 
 // A run that was a stream's step has ended: the stream moves on, to its next sub-issue or its end.
@@ -165,11 +181,18 @@ function showStep(step: Step): LocalRun {
     return run;
   }
   if (step.kind === 'merge') {
-    console.log(`\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: flask done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`);
+    console.log(
+      `\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: flask done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`,
+    );
     return run;
   }
-  const how = step.where === 'subagent' ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.` : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
-  console.log(`\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: flask done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`);
+  const how =
+    step.where === 'subagent'
+      ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.`
+      : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
+  console.log(
+    `\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: flask done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`,
+  );
   return run;
 }
 
@@ -211,9 +234,13 @@ async function main(): Promise<void> {
     }
     case 'standards': {
       const kept = args[0] === 'refresh' ? null : cachedStandards(config.url);
-      const got = kept ? { standards: kept.standards, fresh: false, fetchedAt: kept.fetchedAt } : await loadStandards(api, config.url, { waitMs: 60_000 });
+      const got = kept
+        ? { standards: kept.standards, fresh: false, fetchedAt: kept.fetchedAt }
+        : await loadStandards(api, config.url, { waitMs: 60_000 });
       const s = got.standards;
-      console.log(`${got.fresh ? 'fetched' : 'kept'} ${new Date(got.fetchedAt).toLocaleString()} from ${config.url} (version ${s.version})`);
+      console.log(
+        `${got.fresh ? 'fetched' : 'kept'} ${new Date(got.fetchedAt).toLocaleString()} from ${config.url} (version ${s.version})`,
+      );
       for (const p of s.pipelines) console.log(`  ${p.id.padEnd(16)} ${p.name}${p.useWhen ? ` - ${p.useWhen}` : ''}`);
       console.log(`roles: ${s.roles.map((r) => r.id).join(', ')}
 repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
@@ -227,7 +254,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         return;
       }
       saveConfig({ url: config.url, token: config.token, reporting: args[0] === 'on' });
-      console.log(args[0] === 'on' ? 'reporting on: local runs show in OpenFlask, and wait on this machine while it cannot be reached' : 'reporting off: local runs send nothing to OpenFlask');
+      console.log(
+        args[0] === 'on'
+          ? 'reporting on: local runs show in OpenFlask, and wait on this machine while it cannot be reached'
+          : 'reporting off: local runs send nothing to OpenFlask',
+      );
       return;
     }
     case 'run': {
@@ -239,17 +270,35 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         return;
       }
       // --local says what run always does, for a command that reads plainly.
-      const { rest, flags } = options(args.filter((a) => !['--local', '--report', '--no-report'].includes(a)), ['pipeline', 'project', 'base', 'issue', 'stream']);
+      const { rest, flags } = options(
+        args.filter((a) => !['--local', '--report', '--no-report'].includes(a)),
+        ['pipeline', 'project', 'base', 'issue', 'stream'],
+      );
       // A mistyped option must not become the task.
       const unknown = rest.find((a) => a.startsWith('--'));
       if (unknown) throw new Error(`unknown option "${unknown}" for flask run (flask --help lists them)`);
       const said = rest.join(' ').trim();
-      if (!said && !flags.issue && !flags.stream) throw new Error('usage: flask run "<task>" | --issue <id> | --stream <parent issue> [--pipeline <id>]');
+      if (!said && !flags.issue && !flags.stream)
+        throw new Error('usage: flask run "<task>" | --issue <id> | --stream <parent issue> [--pipeline <id>]');
       const got = await loadStandards(api, config.url);
-      if (!got.fresh) console.error(`OpenFlask did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`);
-      const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
+      if (!got.fresh)
+        console.error(
+          `OpenFlask did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`,
+        );
+      const report = args.includes('--report')
+        ? true
+        : args.includes('--no-report')
+          ? false
+          : config.reporting !== false;
       if (flags.stream) {
-        if (await startStream(api, got.standards, { directory: process.cwd(), issue: flags.stream, project: flags.project, pipeline: flags.pipeline, report }, console.log)) {
+        if (
+          await startStream(
+            api,
+            got.standards,
+            { directory: process.cwd(), issue: flags.stream, project: flags.project, pipeline: flags.pipeline, report },
+            console.log,
+          )
+        ) {
           const step = showStep(nextStep(process.cwd(), got.standards));
           await reported(api, step);
           await onward(api, step);
@@ -269,15 +318,30 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
           : undefined;
       if (issue) console.log(`issue ${issue.ref ?? issue.id}: its pull request will close it`);
       const task = [issue?.text, said].filter(Boolean).join('\n\n');
-      const started = startRun(got.standards, { directory: process.cwd(), task, pipeline: flags.pipeline, project: flags.project, baseBranch: flags.base, issue: issue?.id, closes: issue?.closes, report });
-      console.log(`run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`);
+      const started = startRun(got.standards, {
+        directory: process.cwd(),
+        task,
+        pipeline: flags.pipeline,
+        project: flags.project,
+        baseBranch: flags.base,
+        issue: issue?.id,
+        closes: issue?.closes,
+        report,
+      });
+      console.log(
+        `run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`,
+      );
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;
     }
     case 'pull': {
       const id = job();
       const got = await loadStandards(api, config.url);
-      const report = args.includes('--report') ? true : args.includes('--no-report') ? false : config.reporting !== false;
+      const report = args.includes('--report')
+        ? true
+        : args.includes('--no-report')
+          ? false
+          : config.reporting !== false;
       console.log(`stopping job ${id} on OpenFlask and bringing it here...`);
       const run = await pull(api, id, process.cwd(), got.standards, report);
       console.log(`run ${run.id} carries on "${run.pipelineName}" here, on ${run.branch}`);
@@ -292,7 +356,8 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const stream = readStream(top);
       if (!run) {
         // A stream with no run yet in hand (it could not start one, say) tries again.
-        if (stream && stream.state !== 'done' && (await advance(api, kept.standards, top, console.log))) await reported(api, showStep(nextStep(top, kept.standards)));
+        if (stream && stream.state !== 'done' && (await advance(api, kept.standards, top, console.log)))
+          await reported(api, showStep(nextStep(top, kept.standards)));
         else if (!stream) throw new Error('no run in this clone: start one with flask run');
         return;
       }
@@ -314,7 +379,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     }
     case 'setup': {
-      const results = setup(args.filter((a) => a !== '--no-hooks'), process.env, { standards: cachedStandards(config.url)?.standards ?? null });
+      const results = setup(
+        args.filter((a) => a !== '--no-hooks'),
+        process.env,
+        { standards: cachedStandards(config.url)?.standards ?? null },
+      );
       if (!results.length) console.log('no coding agent found; name one: flask setup opencode|claude|codex|cursor');
       for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
       if (results.length) console.log('\nRestart the agent to see the OpenFlask tools.');
@@ -330,7 +399,10 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'logout':
       // A browser sign-in is ended on the server too; a server that cannot be reached keeps it
       // until it lapses.
-      if (config.token) await new RestApi(config.url, config.token).endLogin().catch((e: Error) => console.error(`the server was not told: ${e.message}`));
+      if (config.token)
+        await new RestApi(config.url, config.token)
+          .endLogin()
+          .catch((e: Error) => console.error(`the server was not told: ${e.message}`));
       removeConfig();
       console.log('logged out');
       return;
@@ -338,24 +410,48 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       print({ url: config.url, user: await api.me() });
       return;
     case 'projects':
-      for (const p of (await api.projects()) as Array<{ id: string; name: string }>) console.log(`${p.id.padEnd(24)} ${p.name}`);
+      for (const p of (await api.projects()) as Array<{ id: string; name: string }>)
+        console.log(`${p.id.padEnd(24)} ${p.name}`);
       return;
     case 'start':
     case 'finish': {
-      const { rest, flags } = options(args.filter((x) => x !== '--fresh'), ['pipeline', 'base', 'issue', 'in', 'at']);
+      const { rest, flags } = options(
+        args.filter((x) => x !== '--fresh'),
+        ['pipeline', 'base', 'issue', 'in', 'at'],
+      );
       const [project, ...words] = rest;
       const prompt = words.join(' ').trim();
-      if (!project || !prompt) throw new Error(`usage: flask ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
+      if (!project || !prompt)
+        throw new Error(`usage: flask ${command} <project> "<${command === 'start' ? 'task' : 'what is left'}>"`);
       if (flags.in && flags.at) throw new Error('say when with --in or --at, not both');
-      const r = await giveToFlask(new RestApi(config.url, config.token), { project, directory: process.cwd(), prompt, pipeline: flags.pipeline, baseBranch: flags.base, issue: flags.issue, fresh: args.includes('--fresh'), mustFinish: command === 'finish', ...(flags.at ? { startAt: atToIso(flags.at) } : {}), ...(flags.in ? { startIn: flags.in } : {}) });
-      console.log(`${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `flask queue     flask unschedule ${r.jobId}` : `flask wait ${r.jobId}`}`);
+      const r = await giveToFlask(new RestApi(config.url, config.token), {
+        project,
+        directory: process.cwd(),
+        prompt,
+        pipeline: flags.pipeline,
+        baseBranch: flags.base,
+        issue: flags.issue,
+        fresh: args.includes('--fresh'),
+        mustFinish: command === 'finish',
+        ...(flags.at ? { startAt: atToIso(flags.at) } : {}),
+        ...(flags.in ? { startIn: flags.in } : {}),
+      });
+      console.log(
+        `${r.said}\n  job ${r.jobId}${r.pipeline ? ` (${r.pipeline})` : ''}\n  ${r.startsAt ? `flask queue     flask unschedule ${r.jobId}` : `flask wait ${r.jobId}`}`,
+      );
       return;
     }
     // Starts that were asked for at a time, waiting in the Queue.
     case 'stream': {
       const [project, issue] = args;
       if (!project || !issue) throw new Error('usage: flask stream <project> <parent issue>');
-      const r = (await api.startStream(project, issue)) as { started: boolean; id?: string; branch?: string; subIssues?: number; reason?: string };
+      const r = (await api.startStream(project, issue)) as {
+        started: boolean;
+        id?: string;
+        branch?: string;
+        subIssues?: number;
+        reason?: string;
+      };
       if (!r.started) {
         console.log(r.reason);
         process.exitCode = 2;
@@ -363,15 +459,37 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       return;
     }
     case 'streams': {
-      const items = (await api.streams()) as Array<{ id: string; issueId: string; state: string; done: unknown[]; current?: { issueId: string; jobId: string }; note?: string; prUrl?: string }>;
+      const items = (await api.streams()) as Array<{
+        id: string;
+        issueId: string;
+        state: string;
+        done: unknown[];
+        current?: { issueId: string; jobId: string };
+        note?: string;
+        prUrl?: string;
+      }>;
       if (!items.length) console.log('no streams');
-      for (const f of items) console.log(`${f.id}  ${f.state.padEnd(8)} ${f.issueId}  ${f.done.length} done${f.current ? `, on ${f.current.issueId} (${f.current.jobId})` : ''}${f.note ? `\n    ${f.note}` : ''}${f.prUrl ? `\n    ${f.prUrl}` : ''}`);
+      for (const f of items)
+        console.log(
+          `${f.id}  ${f.state.padEnd(8)} ${f.issueId}  ${f.done.length} done${f.current ? `, on ${f.current.issueId} (${f.current.jobId})` : ''}${f.note ? `\n    ${f.note}` : ''}${f.prUrl ? `\n    ${f.prUrl}` : ''}`,
+        );
       return;
     }
     case 'queue': {
-      const items = (await api.queue()) as Array<{ id: string; project: string; title: string; startsAt: number; state: string; requestedBy?: string; note?: string }>;
+      const items = (await api.queue()) as Array<{
+        id: string;
+        project: string;
+        title: string;
+        startsAt: number;
+        state: string;
+        requestedBy?: string;
+        note?: string;
+      }>;
       if (!items.length) console.log('nothing is waiting in the Queue');
-      for (const i of items) console.log(`${i.id}  ${i.state === 'failed' ? 'could not start' : new Date(i.startsAt).toLocaleString()}  ${i.project.padEnd(18)} ${i.title}${i.note ? `\n    ${i.note}` : ''}`);
+      for (const i of items)
+        console.log(
+          `${i.id}  ${i.state === 'failed' ? 'could not start' : new Date(i.startsAt).toLocaleString()}  ${i.project.padEnd(18)} ${i.title}${i.note ? `\n    ${i.note}` : ''}`,
+        );
       return;
     }
     case 'unschedule': {
@@ -384,8 +502,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'reschedule': {
       const { rest, flags } = options(args, ['in', 'at']);
       const [id] = rest;
-      if (!id || (!flags.in && !flags.at) || (flags.in && flags.at)) throw new Error('usage: flask reschedule <id> --in <15m> | --at <16:00>');
-      const r = (await api.moveScheduled(id, flags.at ? { startAt: atToIso(flags.at) } : { startIn: flags.in })) as { startsAt: number };
+      if (!id || (!flags.in && !flags.at) || (flags.in && flags.at))
+        throw new Error('usage: flask reschedule <id> --in <15m> | --at <16:00>');
+      const r = (await api.moveScheduled(id, flags.at ? { startAt: atToIso(flags.at) } : { startIn: flags.in })) as {
+        startsAt: number;
+      };
       console.log(`${id} now starts at ${new Date(r.startsAt).toLocaleString()}`);
       return;
     }
@@ -394,13 +515,27 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const [project, branch, ...words] = rest;
       const prompt = words.join(' ').trim();
       if (!project || !branch || !prompt) throw new Error('usage: flask verify <project> <branch> "<what it does>"');
-      const r = (await api.delegate({ project, prompt, branch, baseBranch: flags.base, issue: flags.issue })) as { jobId: string; pipeline: string };
+      const r = (await api.delegate({ project, prompt, branch, baseBranch: flags.base, issue: flags.issue })) as {
+        jobId: string;
+        pipeline: string;
+      };
       console.log(`checking ${branch} of ${project} as job ${r.jobId} (${r.pipeline})\n  flask wait ${r.jobId}`);
       return;
     }
     case 'list': {
-      const { items } = (await api.list()) as { items: Array<{ jobId: string; phase: string | null; project: string | null; costUsd: number; title: string | null }> };
-      for (const j of items) console.log(`${j.jobId}  ${(j.phase ?? '-').padEnd(12)} ${(j.project ?? '-').padEnd(20)} $${j.costUsd.toFixed(3)}  ${j.title ?? ''}`);
+      const { items } = (await api.list()) as {
+        items: Array<{
+          jobId: string;
+          phase: string | null;
+          project: string | null;
+          costUsd: number;
+          title: string | null;
+        }>;
+      };
+      for (const j of items)
+        console.log(
+          `${j.jobId}  ${(j.phase ?? '-').padEnd(12)} ${(j.project ?? '-').padEnd(20)} $${j.costUsd.toFixed(3)}  ${j.title ?? ''}`,
+        );
       return;
     }
     case 'status':
@@ -416,18 +551,29 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const r = await waitForJob(api, job(), 24 * 3600_000, 5000, (phase) => console.error(`  ${phase}`));
       console.log(`${r.jobId}  ${r.workflowStatus.toLowerCase()}${r.phase ? ` (${r.phase})` : ''}`);
       // `taken-over` is a plan waiting, a branch that passed, or work that needs a person: only the task knows which.
-      const handed = r.phase === 'taken-over' ? (((await api.task(job()).catch(() => null)) as { state?: string } | null)?.state ?? '') : '';
-      const fine = ['ready', 'done', 'merged', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '') || ['plan-proposed', 'verified'].includes(handed);
+      const handed =
+        r.phase === 'taken-over'
+          ? (((await api.task(job()).catch(() => null)) as { state?: string } | null)?.state ?? '')
+          : '';
+      const fine =
+        ['ready', 'done', 'merged', 'unchanged', 'proposed', 'verified'].includes(r.phase ?? '') ||
+        ['plan-proposed', 'verified'].includes(handed);
       if (!r.done || r.workflowStatus !== 'COMPLETED' || !fine) process.exitCode = 2;
       return;
     }
     case 'checkout': {
-      const info = (await api.checkout(job())) as CheckoutInfo & { prUrl: string | null; state: string; setupFailure?: string | null; agentNotes: { summary: string | null; findings: Array<{ id: string; title: string }> } };
+      const info = (await api.checkout(job())) as CheckoutInfo & {
+        prUrl: string | null;
+        state: string;
+        setupFailure?: string | null;
+        agentNotes: { summary: string | null; findings: Array<{ id: string; title: string }> };
+      };
       if (!args.includes('--print')) checkoutHere(info, process.cwd());
       console.log(`${info.state}  ${info.branch}${info.prUrl ? `\n${info.prUrl}` : ''}`);
       if (args.includes('--print')) for (const c of info.commands) console.log(c);
       if (info.note) console.log(info.note);
-      if (info.setupFailure) console.log(`\nThe repository's setup command failed during this job:\n${info.setupFailure.trimEnd()}`);
+      if (info.setupFailure)
+        console.log(`\nThe repository's setup command failed during this job:\n${info.setupFailure.trimEnd()}`);
       if (info.agentNotes.summary) console.log(`\n${info.agentNotes.summary}`);
       for (const f of info.agentNotes.findings) console.log(`  ${f.id}: ${f.title}`);
       return;
@@ -443,7 +589,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
     case 'merge': {
       const { flags } = options(args.slice(1), ['how']);
       const r = (await api.merge(job(), flags.how)) as { jobId: string };
-      console.log(`merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  flask wait ${r.jobId}`);
+      console.log(
+        `merging: job ${r.jobId} brings the branch up to date, resolves any conflicts, waits for the checks and merges\n  flask wait ${r.jobId}`,
+      );
       return;
     }
     case 'stop':
@@ -460,17 +608,37 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         await api.pauseSchedule(id);
         console.log(`paused ${id}`);
       } else if ((action === 'run' || action === 'resume') && id) {
-        console.log(`${action === 'run' ? 'Running' : 'Resuming'} spends money, so it is done in the dashboard:\n  ${config.url.replace(/\/+$/, '')}/#schedules/${encodeURIComponent(id)}`);
+        console.log(
+          `${action === 'run' ? 'Running' : 'Resuming'} spends money, so it is done in the dashboard:\n  ${config.url.replace(/\/+$/, '')}/#schedules/${encodeURIComponent(id)}`,
+        );
         process.exitCode = 1;
       } else if (action === 'list') {
-        type Item = { id: string; name: string; state: string; note: string | null; schedule: string; timezone: string; nextRunAt: string | null; spentUsd: number; monthlyBudgetUsd: number; projects: string[] };
+        type Item = {
+          id: string;
+          name: string;
+          state: string;
+          note: string | null;
+          schedule: string;
+          timezone: string;
+          nextRunAt: string | null;
+          spentUsd: number;
+          monthlyBudgetUsd: number;
+          projects: string[];
+        };
         let page = 1;
         let seen = 0;
         for (;;) {
           const found = (await api.schedules(page)) as { items: Item[]; total: number };
           for (const a of found.items) {
-            const when = a.state === 'paused' ? `paused${a.note ? ` (${a.note})` : ''}` : a.nextRunAt ? `next ${new Date(a.nextRunAt).toLocaleString()}` : a.state;
-            console.log(`${a.id.padEnd(28)} ${a.name}\n  ${a.schedule} ${a.timezone}, ${when}\n  $${a.spentUsd.toFixed(2)} of $${a.monthlyBudgetUsd} this month, on ${a.projects.join(', ')}`);
+            const when =
+              a.state === 'paused'
+                ? `paused${a.note ? ` (${a.note})` : ''}`
+                : a.nextRunAt
+                  ? `next ${new Date(a.nextRunAt).toLocaleString()}`
+                  : a.state;
+            console.log(
+              `${a.id.padEnd(28)} ${a.name}\n  ${a.schedule} ${a.timezone}, ${when}\n  $${a.spentUsd.toFixed(2)} of $${a.monthlyBudgetUsd} this month, on ${a.projects.join(', ')}`,
+            );
           }
           seen += found.items.length;
           if (!found.items.length || seen >= found.total) break;
@@ -490,7 +658,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const text = args.slice(1).join(' ').trim();
       if (!text) throw new Error('usage: flask say <job> "<message>"');
       const sent = (await api.sendMessage(job(), text)) as { node: string; delivered: boolean };
-      console.log(sent.delivered ? `the "${sent.node}" agent has your message` : `sent: it reaches the "${sent.node}" agent at its next step, if it takes one`);
+      console.log(
+        sent.delivered
+          ? `the "${sent.node}" agent has your message`
+          : `sent: it reaches the "${sent.node}" agent at its next step, if it takes one`,
+      );
       return;
     }
     case 'artifacts': {
