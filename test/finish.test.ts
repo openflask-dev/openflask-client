@@ -22,15 +22,18 @@ function setup() {
   // The remote is a GitHub address that git reads from the local stand-in.
   git(mine, 'config', 'remote.origin.url', 'https://github.com/acme/app.git');
   git(mine, 'config', `url.${join(dir, 'remote.git')}.insteadOf`, 'https://github.com/acme/app.git');
-  const started: any[] = [];
+  const started: Array<{ baseBranch?: string; continue?: string }> = [];
   const api = {
-    delegate: async (input: unknown) => (started.push(input), { jobId: 'abcd1234', pipeline: 'standard' }),
+    delegate: async (input: (typeof started)[number]) => (
+      started.push(input),
+      { jobId: 'abcd1234', pipeline: 'standard' }
+    ),
     projects: async () => [
       { id: 'web', repoUrl: 'https://github.com/acme/app' },
       { id: 'api', repoUrl: 'https://github.com/acme/api' },
       { id: 'site', repoUrl: 'https://github.com/acme/app', defaultBranch: 'dev' },
     ],
-  } as any;
+  } as unknown as Parameters<typeof giveToFlask>[0];
   const commit = (name: string) => (
     writeFileSync(join(mine, name), 'x'),
     git(mine, 'add', '-A'),
@@ -97,12 +100,12 @@ test('committed work is handed over, never started from scratch, and the branch 
   assert.match(onMain.branch!, /^handoff\/[0-9a-f]+$/);
   assert.equal(git(s.remote, 'rev-parse', `refs/heads/${onMain.branch}`), git(s.mine, 'rev-parse', 'HEAD'));
   assert.notEqual(git(s.remote, 'rev-parse', 'refs/heads/main'), git(s.mine, 'rev-parse', 'HEAD'));
-  assert.equal(s.started.at(-1).continue, onMain.branch);
+  assert.equal(s.started.at(-1)?.continue, onMain.branch);
   assert.match(onMain.said, /Continuing handoff\/[0-9a-f]+ \(1 commit beyond main\)/);
 
   git(s.mine, 'switch', '-q', '-c', 'redesign');
   assert.equal((await s.give()).branch, 'redesign');
-  assert.equal(s.started.at(-1).continue, 'redesign');
+  assert.equal(s.started.at(-1)?.continue, 'redesign');
 });
 
 test("what the agent cannot be trusted to judge is refused: unsaved changes, a wrong folder, a wrong repository, OpenFlask's own branch", async () => {
@@ -126,7 +129,7 @@ test('starting fresh despite work here happens only when it is said, and says th
   s.commit('half.txt');
   writeFileSync(join(s.mine, 'more.txt'), 'x');
   const r = await s.give({ fresh: true });
-  assert.deepEqual([r.mode, s.started.at(-1).continue], ['new', undefined]);
+  assert.deepEqual([r.mode, s.started.at(-1)?.continue], ['new', undefined]);
   assert.match(r.said, /leaving out the work in this clone/);
   // No clone given and no instruction to ignore it: a job from nothing needs the person's word.
   const none = await s.give({ directory: tmpdir(), fresh: true });

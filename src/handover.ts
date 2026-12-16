@@ -23,7 +23,7 @@ export function localRunHere(directory: string): LocalRun | null {
     const top = cloneTop(directory);
     const run = readRun(top);
     const branch = runGit(top, 'branch', '--show-current');
-    return run && run.branch === branch ? run : null;
+    return run?.branch === branch ? run : null;
   } catch {
     return null;
   }

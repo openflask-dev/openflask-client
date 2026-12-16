@@ -19,8 +19,9 @@
     "lint:fix": "oxlint --fix src test scripts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run check:agents",
-    "check:agents": "node scripts/check-agent-files.mjs"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run knip && npm run check:agents",
+    "check:agents": "node scripts/check-agent-files.mjs",
+    "knip": "knip"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -29,8 +30,10 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "husky": "9.1.7",
+    "knip": "6.56.0",
     "lint-staged": "17.7.0",
     "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.3",
     "typescript": "7.0.2"
   },

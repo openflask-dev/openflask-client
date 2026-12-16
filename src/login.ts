@@ -56,6 +56,7 @@ export async function browserLogin(url: string, show: (address: string) => void,
   try {
     const result = new Promise<Login>((resolve, reject) => {
       timer = setTimeout(() => reject(new Error('nobody signed in within 5 minutes: run "flask login" again')), waitMs);
+      // oxlint-disable-next-line typescript/no-misused-promises -- the handler settles the sign-in promise itself, and answers the request
       server.on('request', async (req, res) => {
         const asked = new URL(req.url ?? '/', 'http://127.0.0.1');
         const code = asked.searchParams.get('code');
@@ -80,7 +81,7 @@ export async function browserLogin(url: string, show: (address: string) => void,
           resolve(body);
         } catch (e) {
           reply(400, 'Sign-in failed. Go back to your terminal for the reason.');
-          reject(e);
+          reject(e instanceof Error ? e : new Error(`sign-in failed: ${JSON.stringify(e)}`));
         }
       });
     });
@@ -90,7 +91,7 @@ export async function browserLogin(url: string, show: (address: string) => void,
       challenge: createHash('sha256').update(verifier).digest('base64url'),
       host: hostname(),
     });
-    show(`${trim(url)}/auth/cli?${query}`);
+    show(`${trim(url)}/auth/cli?${query.toString()}`);
     return await result;
   } finally {
     clearTimeout(timer);

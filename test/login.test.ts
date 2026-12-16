@@ -20,7 +20,7 @@ test('the token comes back through the browser and is bound to the command that 
       if (req.url === '/auth/providers') return res.writeHead(200).end('{"cli":true}');
       const { code, verifier } = JSON.parse(body);
       const ok = code === 'one-time' && createHash('sha256').update(verifier).digest('base64url') === challenge;
-      res
+      return res
         .writeHead(ok ? 200 : 400)
         .end(JSON.stringify(ok ? { token: 'flask_pat_x', idleDays: 3, maxDays: 30 } : { error: 'expired' }));
     });

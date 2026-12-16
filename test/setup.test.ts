@@ -15,10 +15,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import type * as AgentsModule from '../src/agents';
+import type * as DoctorModule from '../src/doctor';
 
 // The built files: they find the command and the skill beside themselves.
-const { doctor, setup } = require(resolve('dist/doctor.js')) as typeof import('../src/doctor');
-const { parseJsonc } = require(resolve('dist/agents.js')) as typeof import('../src/agents');
+// oxlint-disable-next-line typescript/no-require-imports -- the test runs the built files, not the sources
+const { doctor, setup } = require(resolve('dist/doctor.js')) as typeof DoctorModule;
+// oxlint-disable-next-line typescript/no-require-imports -- the same
+const { parseJsonc } = require(resolve('dist/agents.js')) as typeof AgentsModule;
 
 function machine(...agents: string[]) {
   const root = mkdtempSync(join(tmpdir(), 'flask-setup-'));
