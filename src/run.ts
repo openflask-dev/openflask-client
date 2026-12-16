@@ -319,11 +319,16 @@ function shell(command: string, cwd: string): { code: number; output: string } {
   return { code: r.status ?? 1, output };
 }
 
+// The files changed since the base. A moved one counts under the path it left too, and names come as they are (-z): git
+// otherwise quotes and escapes one with an accent in it, and no protected path would match either.
+export const changedFiles = (top: string, base: string): string[] =>
+  git(top, 'diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`).split('\0').filter(Boolean);
+
 // The step's checks, in order, in this clone; the first to fail ends it with its outcome.
 function runChecks(top: string, run: LocalRun, node: PipelineNode, visit: number): CheckResult {
   const base = `origin/${run.baseBranch}`;
   tryGit(top, 'fetch', '--quiet', 'origin', run.baseBranch);
-  const changed = git(top, 'diff', '--name-only', `${base}...HEAD`).split('\n').filter(Boolean);
+  const changed = changedFiles(top, base);
   const ran: string[] = [];
   let log = '';
   let prepared = false;
