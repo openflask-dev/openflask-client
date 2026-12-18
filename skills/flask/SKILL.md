@@ -55,7 +55,7 @@ To have it only checked, with no changes by OpenFlask, use `verify` with the sam
 
 When the user wants to do the work here, on this machine, the company's way ("run it locally", "use
 the standard pipeline here", "do it the OpenFlask way"), run an OpenFlask pipeline locally. The pipeline,
-the role instructions and the checks come from OpenFlask; the work happens in this conversation and
+the agent instructions and the checks come from OpenFlask; the work happens in this conversation and
 in subagents, with this machine's model. Nothing runs on OpenFlask's servers.
 
 Here or on OpenFlask? "Here", "locally", "with me", "in this session" mean a run here; "send", "give",
@@ -75,7 +75,7 @@ implement something and it is not clear which, ask once: "Here with me, or on Op
 2. Do the step as it says:
    - "Run it here": read `.flask-run/STEP.md` and do it with the user, as you normally work. Show
      what you do; they can steer at any point.
-   - "Run it with the subagent flask-<role>": hand the step to that subagent, giving it the path of
+   - "Run it with the subagent flask-<agent>": hand the step to that subagent, giving it the path of
      `.flask-run/STEP.md`. It has a fresh context, which is what keeps a review independent. When it
      returns, tell the user what it found. Without subagents, do it here yourself, judging the work
      afresh.

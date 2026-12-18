@@ -11,7 +11,7 @@ interface Event {
   seq: number;
   kind: 'step' | 'end';
   node: string;
-  role?: string;
+  agent?: string;
   visit: number;
   outcome: string;
   summary: string;
@@ -48,7 +48,7 @@ function eventsOf(run: LocalRun): Event[] {
       seq: i + 1,
       kind: 'step',
       node: h.node,
-      ...(node?.role ? { role: node.role } : {}),
+      ...(node?.agent ? { agent: node.agent } : {}),
       visit: h.visit,
       outcome: h.outcome,
       summary: h.summary,

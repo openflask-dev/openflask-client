@@ -155,7 +155,7 @@ export function setup(
       const progress = removeHooks(a.id, env) === 'removed' ? ', old progress hooks removed' : '';
       // Subagents for the steps of a local run that need a fresh context, from the standards kept here.
       const subs = options.standards ? installSubagents(a.id, options.standards, env) : null;
-      const roles = !options.standards
+      const agents = !options.standards
         ? ', no OpenFlask subagents yet (run "flask standards refresh", then setup again)'
         : subs
           ? `, OpenFlask subagents ${subs.written ? `written (${subs.written})` : 'up to date'}${subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : ''}`
@@ -163,7 +163,7 @@ export function setup(
       return {
         agent: a.name,
         ok: true,
-        detail: `${before ? 'already connected' : 'connected'}, skill ${skill === 'linked' ? 'installed' : 'already there'}${progress}${roles}`,
+        detail: `${before ? 'already connected' : 'connected'}, skill ${skill === 'linked' ? 'installed' : 'already there'}${progress}${agents}`,
       };
     } catch (e) {
       return { agent: a.name, ok: false, detail: (e as Error).message };

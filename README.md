@@ -49,10 +49,10 @@ npm link
 # 4. sign in: your browser opens, you sign in as you do to the OpenFlask dashboard
 flask login https://openflask.example.com
 
-# 5. download your company's pipelines, roles and checks, for running them on this machine
+# 5. download your company's pipelines, agents and checks, for running them on this machine
 flask standards refresh
 
-# 6. connect your coding agents, install the OpenFlask skill and a subagent per role
+# 6. connect your coding agents, install the OpenFlask skill and a subagent per agent
 flask setup                  # or only some: flask setup claude codex
 
 # 7. check, and see what you can work on
@@ -108,7 +108,7 @@ It always says which it did. To start from the base branch despite your work, yo
 ## Run a pipeline on your machine
 
 Any of your company's pipelines runs on your own machine too, with your own agent and model. The
-pipelines, role instructions, skills and check rules come from OpenFlask and are kept on your machine,
+pipelines, agent instructions, skills and check rules come from OpenFlask and are kept on your machine,
 so a run works even when OpenFlask cannot be reached.
 
 ```
@@ -119,7 +119,7 @@ Agent:  flask run "Add a pricing page"           # a branch of its own, and the 
 ```
 
 - Steps that continue the conversation (build) run with you in the main conversation; steps that start
-  fresh (a review) run in a subagent per role, which `flask setup` installs (Claude Code, OpenCode).
+  fresh (a review) run in a subagent per agent, which `flask setup` installs (Claude Code, OpenCode).
 - The checks (protected paths, secrets, the repository's check command) run in your clone, and you see
   their output.
 - `flask reporting on|off`: on, the run shows in OpenFlask, marked local; what happens while OpenFlask cannot be

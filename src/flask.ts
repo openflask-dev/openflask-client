@@ -83,7 +83,7 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
   flask finish <project> "<what is left>"
                                     in a run here: OpenFlask carries it on at its step
   flask pull <job>                  stop a job on OpenFlask and carry it on here
-  flask standards [refresh]         the pipelines and roles kept on this machine
+  flask standards [refresh]         the pipelines and agents kept on this machine
   flask reporting [on|off]          whether local runs are reported to OpenFlask (now: on unless off)
 
 OPENFLASK_URL and OPENFLASK_TOKEN override what login saved. BROWSER names the
@@ -242,9 +242,9 @@ async function main(): Promise<void> {
         `${got.fresh ? 'fetched' : 'kept'} ${new Date(got.fetchedAt).toLocaleString()} from ${config.url} (version ${s.version})`,
       );
       for (const p of s.pipelines) console.log(`  ${p.id.padEnd(16)} ${p.name}${p.useWhen ? ` - ${p.useWhen}` : ''}`);
-      console.log(`roles: ${s.roles.map((r) => r.id).join(', ')}
+      console.log(`agents: ${s.agents.map((r) => r.id).join(', ')}
 repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
-      if (got.fresh) console.log('Run "flask setup" to bring the subagents in your agent up to date with the roles.');
+      if (got.fresh) console.log('Run "flask setup" to bring the subagents in your agent up to date with the agents.');
       return;
     }
     case 'reporting': {

@@ -4,7 +4,7 @@ import type { RestApi } from './api';
 export interface Conversation {
   stage: string;
   round: number;
-  role: string;
+  agent: string;
   entries: Array<{ type: string; text: string; tools: Array<{ name: string; input: string }> }>;
 }
 
@@ -23,13 +23,13 @@ interface Seen {
 export function news(conversation: Conversation[], seen: Map<string, Seen>, finished: boolean): string[] {
   const lines: string[] = [];
   conversation.forEach((stage, s) => {
-    const key = `${stage.stage}/${stage.round}/${stage.role}`;
+    const key = `${stage.stage}/${stage.round}/${stage.agent}`;
     stage.entries.forEach((entry, i) => {
       const id = `${key}/${i}`;
       const was = seen.get(id) ?? { tools: 0, text: false };
       if (!seen.has(`${key}`)) {
         seen.set(key, { tools: 0, text: true });
-        lines.push(`\n== ${stage.stage}${stage.round > 1 ? ` (round ${stage.round})` : ''}, ${stage.role}`);
+        lines.push(`\n== ${stage.stage}${stage.round > 1 ? ` (round ${stage.round})` : ''}, ${stage.agent}`);
       }
       const settled = finished || i < stage.entries.length - 1 || s < conversation.length - 1 || entry.type === 'user';
       if (settled && !was.text && entry.text.trim()) {

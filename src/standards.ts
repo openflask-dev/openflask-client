@@ -1,4 +1,4 @@
-// The company's standards, kept on this machine: the pipelines, each role's instructions and skills, the checks'
+// The company's standards, kept on this machine: the pipelines, each agent's instructions and skills, the checks'
 // rules and the repositories. A local run works from this copy, so it does not need the server. The copy is
 // refreshed whenever the server answers quickly, or on `flask standards refresh`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { configPath } from './config';
 export interface PipelineNode {
   id: string;
   type: 'agent' | 'gate' | 'merge' | 'terminal';
-  role?: string;
+  agent?: string;
   session?: 'continue' | 'fresh';
   outcomes?: string[];
   commit?: boolean;
@@ -40,7 +40,7 @@ export interface Standards {
     takes: string;
     spec: PipelineSpec;
   }>;
-  roles: Array<{
+  agents: Array<{
     id: string;
     label: string;
     description: string;
