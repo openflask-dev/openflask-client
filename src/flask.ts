@@ -19,6 +19,7 @@ import { pull } from './handover';
 import { publish } from './publish';
 import { headline, news, roundOf, route } from './overview';
 import { hearsPerson, isOn, keepForPerson } from './auto';
+import { worktree } from './worktree';
 import { heardFrom, question, withPerson } from './together';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
@@ -46,6 +47,8 @@ const USAGE = `usage:
                                     connect your coding agents (opencode, claude, codex, cursor)
   flask init                        turn OpenFlask on in the clone you are in: from then on Claude Code does
                                     every change there as a run on this machine, without being asked
+  flask worktree [name] [--agent claude|codex|cursor|opencode]
+                                    a session in a new worktree, made by your agent's own feature
   flask init --list | --remove      the projects set up, or take this one out
   flask uninstall                   take OpenFlask's hooks out of Claude Code
   flask off | on                    pause it in this clone, and turn it on again
@@ -289,6 +292,10 @@ async function main(): Promise<void> {
 
   if (await projectCommand(command ?? '', args, api, config.url)) return;
   if (await togetherCommand(command ?? '', args, api)) return;
+  if (command === 'worktree') {
+    const { rest, flags } = options(args, ['agent']);
+    return worktree(rest[0], flags.agent, process.env);
+  }
 
   switch (command) {
     case 'login': {

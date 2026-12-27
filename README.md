@@ -145,8 +145,11 @@ A folder holds one run. For a second job, start another session in a Git worktre
 branch and run:
 
 ```sh
-claude --worktree fix-login
+flask worktree fix-login                  # with your agent's own worktrees; --agent says which
 ```
+
+It runs your agent's own `--worktree`, so the folder is where that agent puts it. Claude Code takes the name; Codex names
+its worktrees itself. An agent that lists no `--worktree` in its help is not supported yet.
 
 A worktree is a fresh checkout: install the project's dependencies there first. To have Claude Code copy files Git
 ignores, such as `.env`, list them in `.worktreeinclude`.
