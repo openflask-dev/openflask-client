@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
+  byHooks,
   hasHooks,
   installUser,
   isOn,
@@ -347,6 +348,15 @@ test('the hooks are the person’s own, a project keeps only its part, and nothi
   removeUser();
   assert.deepEqual(written(userFile()).hooks!.SessionStart.length, 1);
   assert.equal(hasHooks(c.top), false);
+});
+
+test('the hooks count only inside Claude Code, so another agent is not left waiting for them', () => {
+  const c = clone();
+  installUser('/client/dist/flask.js');
+  turn(c.top, true);
+  assert.equal(byHooks(c.top, { CLAUDECODE: '1' }), true);
+  assert.equal(byHooks(c.top, {}), false);
+  removeUser();
 });
 
 test('a project set up is on in every clone of its repository, unless a clone says not', () => {

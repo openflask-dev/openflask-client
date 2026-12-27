@@ -122,6 +122,11 @@ export function isOn(top: string): boolean {
   const said = tryGit(top, 'config', '--bool', 'flask.auto');
   return said ? said === 'true' : isListed(top);
 }
+// Whether Claude Code's hooks are at work on this session: they show the person the overviews and tell of their
+// messages. Another agent has none, even where the same person has set them up for Claude Code.
+export const byHooks = (top: string, env: NodeJS.ProcessEnv): boolean =>
+  Boolean(env.CLAUDECODE) && isOn(top) && hearsPerson(top);
+
 export const turn = (top: string, on: boolean): void => void git(top, 'config', 'flask.auto', String(on));
 
 export function onHook(event: string, top: string, input: HookInput, standards: Standards): Answer {
