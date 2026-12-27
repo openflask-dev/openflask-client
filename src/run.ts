@@ -612,9 +612,8 @@ export function next(directory: string, standards: Standards): Step {
 }
 
 // Records how the step in hand ended: what it produced, its commit, and where the run goes from it.
-// As the server signs its commits: the person is the author, OpenFlask the co-author. No account can own an address on
-// this reserved domain.
-const CO_AUTHOR = 'Co-authored-by: flask <flask@example.invalid>';
+// As the server signs its commits: the person is the author, OpenFlask the co-author.
+const CO_AUTHOR = 'Co-authored-by: openflask <hello@openflask.dev>';
 
 export function done(
   directory: string,

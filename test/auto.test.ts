@@ -239,7 +239,7 @@ test('a step a person may run is proposed, agreed and built with them, and only 
   c.write('src.js', 'two\n');
   done(c.top, 'done', 'Built.', { approved: true });
   assert.equal(c.run().together, undefined);
-  assert.match(c.git('log', '-1', '--format=%B'), /\n\nCo-authored-by: flask <flask@example\.invalid>/);
+  assert.match(c.git('log', '-1', '--format=%B'), /\n\nCo-authored-by: openflask <hello@openflask\.dev>/);
   // The later phases are told what the person decided.
   next(c.top, mine);
   assert.match(step(), /## What the person decided while taking part[\s\S]*- keep it small/);
