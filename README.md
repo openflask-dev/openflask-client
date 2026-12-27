@@ -102,13 +102,13 @@ flask init
 From your next session there, every change is an OpenFlask run on your machine, always in the same shape:
 
 ```text
-◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 1/3: Build | STARTED
-◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 1/3: Build | FINISHED: done (1m 8s)
+◆ OpenFlask | Pipeline: Standard | Phase 1/3: Build | STARTED
+◆ OpenFlask | Pipeline: Standard | Phase 1/3: Build | FINISHED: done (1m 8s)
   what was done, and the files changed
-◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 2/3: Check code | PASSED (1s)
-◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 3/3: Review | STARTED
+◆ OpenFlask | Pipeline: Standard | Phase 2/3: Check code | PASSED (1s)
+◆ OpenFlask | Pipeline: Standard | Phase 3/3: Review | STARTED
 ...
-◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | DONE: ready
+◆ OpenFlask | Pipeline: Standard | DONE: ready
   Pull request: https://github.com/acme/web-app/pull/42
 ```
 

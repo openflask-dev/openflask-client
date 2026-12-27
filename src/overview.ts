@@ -61,11 +61,9 @@ export function status(run: LocalRun, now = Date.now()): string {
   return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${lasted(now - since)}\n${progress(run)}`;
 }
 
-const titled = (run: LocalRun): string => cut(run.task.split('\n')[0], 60);
-
 // Every comment of a run is this one line, so that it can be found again in a long conversation.
 const tag = (run: LocalRun, ...rest: string[]): string =>
-  ['◆ OpenFlask', `Task: ${titled(run)}`, `Pipeline: ${run.pipelineName}`, ...rest].join(' | ');
+  ['◆ OpenFlask', `Pipeline: ${run.pipelineName}`, ...rest].join(' | ');
 
 export function headline(run: LocalRun, node: PipelineNode, visit: number, state: string): string {
   const all = route(run);
@@ -75,11 +73,9 @@ export function headline(run: LocalRun, node: PipelineNode, visit: number, state
 }
 
 export function opening(run: LocalRun): string {
-  const task = run.task.split('\n')[0];
   return [
     `### OpenFlask · ${run.pipelineName}`,
     '',
-    `**Task:** ${cut(task, 200)}  `,
     `**Branch:** \`${run.branch}\`  `,
     `**Phases:** ${route(run)
       .map((n, i) => `${i + 1}. ${n.display.name}`)

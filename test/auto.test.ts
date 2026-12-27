@@ -121,9 +121,8 @@ test('a run is told in the same shape: its phases, each as it starts and ends, a
   // The server knows a run here as a job, and takes no other name for one.
   assert.match(c.run().id, /^job-[a-f0-9]{8}$/);
   assert.match(first, /^### OpenFlask · The usual\n/);
-  assert.match(first, /\*\*Task:\*\* Add a page {2}\n/);
   assert.match(first, /\*\*Phases:\*\* 1\. Make → 2\. Checks → 3\. Look/);
-  assert.match(first, /◆ OpenFlask \| Task: Add a page \| Pipeline: The usual \| Phase 1\/3: Make \| STARTED$/);
+  assert.match(first, /◆ OpenFlask \| Pipeline: The usual \| Phase 1\/3: Make \| STARTED$/);
 
   assert.match(status(c.run()), /^OpenFlask · The usual · Phase 1 of 3: Make · \d+s\n▶ Make {3}○ Checks {3}○ Look$/);
   c.write('src.js', 'two\n');
