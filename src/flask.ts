@@ -16,7 +16,9 @@ import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
-import { publish } from './publish';
+import { publish, waits } from './publish';
+import { news } from './overview';
+import { isOn, keepForPerson } from './auto';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
 import {
@@ -25,12 +27,14 @@ import {
   readRun,
   cloneTop,
   startRun,
+  saveRunFile,
   stopRun,
   type LocalRun,
   type Step,
 } from './run';
 import { browserLogin, openBrowser, signInOffered } from './login';
 import { registerTools } from './tools';
+import { projectCommand } from './project';
 
 const USAGE = `usage:
   flask login [url]                 sign in through your browser
@@ -38,6 +42,13 @@ const USAGE = `usage:
   flask logout | whoami
   flask setup [agent...]
                                     connect your coding agents (opencode, claude, codex, cursor)
+  flask init                        turn OpenFlask on in the clone you are in: from then on Claude Code does
+                                    every change there as a run on this machine, without being asked
+  flask off | on                    pause it in this clone, and turn it on again
+  flask cap [quality|reasoning <low|medium|high|very-high>]
+                                    never run a phase here above this, whatever is asked (off unless set)
+  flask cap reset [quality|reasoning]
+                                    take a cap, or both, away
   flask doctor [--json]             what is set up and what is missing
   flask projects
   flask start <project> "<task>" [--pipeline <id>] [--base <branch>] [--issue <id>] [--fresh]
@@ -77,8 +88,9 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
   flask run --stream <issue>        a parent issue's sub-issues one by one, into one pull request
   flask next [--accept]             run the checks and say what the next step is; --accept merges a paused
                                     stream step as you have put it right
-  flask done <outcome> "<summary>" [--commit "<message>"]
+  flask done <outcome> ["<summary>"] [--commit "<message>"]
                                     the step in hand is finished
+  flask publish                     push a finished run that waited for your word, and open its pull request
   flask run --stop                  end the run here, keeping the branch
   flask finish <project> "<what is left>"
                                     in a run here: OpenFlask carries it on at its step
@@ -169,32 +181,40 @@ async function onward(api: RestApi, run: LocalRun, accept = false): Promise<void
   }
 }
 
-// What the person's agent is told to do next in a local run. Returns the run.
+// The overview of the run for the person, and what their agent does next. In a terminal the person reads it here; an agent is
+// asked to pass it on, since people do not see what its commands print. Returns the run.
 function showStep(step: Step): LocalRun {
-  for (const line of step.passed) console.log(`  ${line}`);
+  const top = cloneTop(process.cwd());
   const run = step.run;
-  if (step.kind === 'ended') {
-    console.log(`\nThe run ended: ${run.outcome}.`);
-    if (run.readOnly) return run;
-    if (run.published?.prUrl) console.log(`Its pull request: ${run.published.prUrl}`);
-    else if (!run.published) console.log(`Its work is on ${run.branch}.`);
-    return run;
-  }
-  if (step.kind === 'merge') {
+  const waiting = waits(top, run, cachedStandards(loadConfig().url)?.standards ?? null);
+  const text = news(top, step, waiting);
+  run.shown = run.history.length;
+  saveRunFile(top, run);
+  if (process.stdout.isTTY) console.log(`\n${text}\n${step.kind === 'ended' ? '' : `\n${then(step, waiting)}\n`}`);
+  else if (step.kind !== 'ended' && isOn(top)) {
+    // An agent at work leaves out what it is asked to say between two commands, so the hook shows this (auto.ts).
+    keepForPerson(top, text);
+    console.log(`${text}\n\n(The person has been shown the above; do not repeat it.)\n\nNext: ${then(step, waiting)}`);
+  } else
     console.log(
-      `\nStep "${step.node!.id}" merges on GitHub, with your own access: push ${run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}).\nThen: flask done <${(step.node!.outcomes ?? []).join('|')}> "<what happened>"`,
+      `Say what is between the marker lines to the person now, word for word: they do not see this output.\n<<<<<<\n${text}\n>>>>>>\n\nThen: ${then(step, waiting)}`,
     );
-    return run;
-  }
-  const how =
-    step.where === 'subagent'
-      ? `Run it with the subagent ${step.subagent}, giving it ${step.file}. If your agent has no subagents, run it here with a fresh look at the work.`
-      : `Run it here, in this conversation: read ${step.file} and do it with the person.`;
-  console.log(
-    `\nNext: ${step.node!.display.name} (${step.node!.id}${step.visit! > 1 ? `, round ${step.visit}` : ''}).\n${how}\nWhen it is done: flask done <${(step.node!.outcomes ?? []).join('|')}> "<one sentence>"`,
-  );
   return run;
 }
+
+// What the agent does after the overview.
+function then(step: Step, waiting: boolean): string {
+  if (step.kind === 'ended')
+    return waiting ? 'stop there and wait for their answer. If they say yes: flask publish' : 'stop there.';
+  const outcomes = (step.node!.outcomes ?? []).join('|');
+  if (step.kind === 'merge')
+    return `"${step.node!.id}" merges on GitHub, with the person's own access: push ${step.run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}). Then: flask done <${outcomes}> "<what happened>"`;
+  return `start the subagent "${step.subagent}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run, with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
+}
+
+// Whether this run is reported: as said with it, else as set.
+const reports = (args: string[], usually: boolean): boolean =>
+  args.includes('--report') || (!args.includes('--no-report') && usually);
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
@@ -208,6 +228,8 @@ async function main(): Promise<void> {
     if (!args[0]) throw new Error('missing job id');
     return args[0];
   };
+
+  if (await projectCommand(command ?? '', args, api, config.url)) return;
 
   switch (command) {
     case 'login': {
@@ -285,11 +307,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         console.error(
           `OpenFlask did not answer (${got.why}): using the standards kept on ${new Date(got.fetchedAt).toLocaleString()}.`,
         );
-      const report = args.includes('--report')
-        ? true
-        : args.includes('--no-report')
-          ? false
-          : config.reporting !== false;
+      const report = reports(args, config.reporting !== false);
       if (flags.stream) {
         if (
           await startStream(
@@ -327,21 +345,17 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         issue: issue?.id,
         closes: issue?.closes,
         report,
+        // Where OpenFlask is on for every request, nobody asked for a pull request yet.
+        hold: isOn(cloneTop(process.cwd())),
       });
-      console.log(
-        `run ${started.id} of "${started.pipelineName}" on ${started.branch}${report ? '' : ' (not reported)'}`,
-      );
+      if (!report) console.error(`(run ${started.id} is not reported to OpenFlask)`);
       await reported(api, showStep(nextStep(process.cwd(), got.standards)));
       return;
     }
     case 'pull': {
       const id = job();
       const got = await loadStandards(api, config.url);
-      const report = args.includes('--report')
-        ? true
-        : args.includes('--no-report')
-          ? false
-          : config.reporting !== false;
+      const report = reports(args, config.reporting !== false);
       console.log(`stopping job ${id} on OpenFlask and bringing it here...`);
       const run = await pull(api, id, process.cwd(), got.standards, report);
       console.log(`run ${run.id} carries on "${run.pipelineName}" here, on ${run.branch}`);
@@ -371,11 +385,20 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       const [outcome, ...words] = rest;
       if (!outcome) throw new Error('usage: flask done <outcome> "<what was done>"');
       const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
-      console.log(`${r.run.history.at(-1)!.node}: ${outcome}${r.committed ? ' (committed)' : ''}`);
       const kept = cachedStandards(config.url);
       const now = kept ? showStep(nextStep(process.cwd(), kept.standards)) : r.run;
       await reported(api, now);
       await onward(api, now);
+      return;
+    }
+    case 'publish': {
+      const top = cloneTop(process.cwd());
+      const run = readRun(top);
+      if (!run || run.node) throw new Error('no finished run in this clone');
+      if (run.published) throw new Error(run.published.prUrl ?? 'there is nothing to publish');
+      delete run.hold;
+      saveRunFile(top, run);
+      await reported(api, run);
       return;
     }
     case 'setup': {

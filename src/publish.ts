@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import type { RestApi } from './api';
 import { onPath } from './agents';
-import { cloneTop, readRun, runGit, runTryGit, saveRunFile, type LocalRun } from './run';
+import { cloneTop, commitsOf, readRun, runGit, runTryGit, saveRunFile, type LocalRun } from './run';
 import type { Standards } from './standards';
 
 // What the pull request says: what was asked, how it went, and what the review said.
@@ -33,6 +33,20 @@ function body(run: LocalRun): string {
   ].join('\n');
 }
 
+// What its way of ending does with the branch, and whether there is a commit to do it with.
+function effectOf(top: string, run: LocalRun, standards: Standards | null): { push: boolean; pr: boolean } {
+  // Standards kept before endings were sent: the two that publish do, as on the server.
+  const effect = standards?.outcomes?.[run.outcome ?? ''] ?? {
+    push: ['ready', 'taken-over', 'blocked'].includes(run.outcome ?? ''),
+    pr: ['ready', 'taken-over'].includes(run.outcome ?? ''),
+  };
+  return effect.push && commitsOf(top, run) ? effect : { push: false, pr: false };
+}
+
+// The run has ended and its branch waits for the person's word.
+export const waits = (top: string, run: LocalRun, standards: Standards | null): boolean =>
+  Boolean(run.hold && !run.node && !run.published && !run.readOnly && effectOf(top, run, standards).push);
+
 export async function publish(
   api: Pick<RestApi, 'openLocalPullRequest'>,
   directory: string,
@@ -41,13 +55,9 @@ export async function publish(
   const top = cloneTop(directory);
   const run = readRun(top);
   if (!run || run.node || run.published || run.readOnly || !run.outcome) return run;
-  // Standards kept before endings were sent: the two that publish do, as on the server.
-  const effect = standards?.outcomes?.[run.outcome] ?? {
-    push: ['ready', 'taken-over', 'blocked'].includes(run.outcome),
-    pr: ['ready', 'taken-over'].includes(run.outcome),
-  };
-  const commits = Number(runTryGit(top, 'rev-list', '--count', `origin/${run.baseBranch}..${run.branch}`) ?? 0);
-  if (!effect.push || !commits) {
+  if (waits(top, run, standards)) return run;
+  const effect = effectOf(top, run, standards);
+  if (!effect.push) {
     run.published = { pushed: false };
     saveRunFile(top, run);
     return run;

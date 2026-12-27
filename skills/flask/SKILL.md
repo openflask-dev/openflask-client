@@ -55,8 +55,9 @@ To have it only checked, with no changes by OpenFlask, use `verify` with the sam
 
 When the user wants to do the work here, on this machine, the company's way ("run it locally", "use
 the standard pipeline here", "do it the OpenFlask way"), run an OpenFlask pipeline locally. The pipeline,
-the agent instructions and the checks come from OpenFlask; the work happens in this conversation and
-in subagents, with this machine's model. Nothing runs on OpenFlask's servers.
+the agent instructions and the checks come from OpenFlask; each step is done by a subagent, with this
+machine's model. Nothing runs on OpenFlask's servers. In a clone where they ran `flask init`, every change they
+ask for is run this way without their saying so.
 
 Here or on OpenFlask? "Here", "locally", "with me", "in this session" mean a run here; "send", "give",
 "delegate", "hand off" mean `delegate`. When the user only says to use OpenFlask or a pipeline to
@@ -72,17 +73,16 @@ implement something and it is not clear which, ask once: "Here with me, or on Op
    sub-issues one after another; carry on with each step it prints, without asking between them, until
    it gives the final pull request or says it is paused. If paused, tell the user why; `flask next
    --accept` is theirs to decide. Merging into the stream branch and closing sub-issues is part of it.
-2. Do the step as it says:
-   - "Run it here": read `.flask-run/STEP.md` and do it with the user, as you normally work. Show
-     what you do; they can steer at any point.
-   - "Run it with the subagent flask-<agent>": hand the step to that subagent, giving it the path of
-     `.flask-run/STEP.md`. It has a fresh context, which is what keeps a review independent. When it
-     returns, tell the user what it found. Without subagents, do it here yourself, judging the work
-     afresh.
+2. Each `flask` command says what to tell the user and what to do next. Do both, in that order:
+   - They cannot see the output of commands. When it asks you to say something to them, say it word for word.
+     It is the overview of the run, in the same shape every time.
+   - Start the subagent it names, with the path of `.flask-run/STEP.md` and nothing else, and wait for it.
+     Without subagents, do the step yourself, judging the work afresh.
    - A merge step: the user merges on GitHub with their own access; then record what happened.
-3. When the step is done, `flask done <outcome> "<one sentence>"`. It commits what the step changed,
-   runs the checks the pipeline asks for (their output is shown) and says what is next.
-4. Repeat until it says the run ended. Then tell the user the outcome and how to send the work on.
+3. When the step is done, `flask done <outcome> --commit "<what changed>"`, with the outcome the subagent gave.
+   It commits what the step changed, runs the checks the pipeline asks for and says what is next.
+4. Repeat until it says the run ended. If it asks whether to open the pull request, ask the user, and run
+   `flask publish` only when they say yes.
 
 Do only the step in hand: the pipeline decides the order and the loops. If the user wants to stop,
 `flask run --stop`. Whether the run is reported to OpenFlask is the user's setting (`flask reporting`);

@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { hasHooks, keepForPerson, onHook, writeHooks, type HookInput } from '../src/auto';
+import { news } from '../src/overview';
+import { waits } from '../src/publish';
+import { done, next, readRun, startRun, type LocalRun } from '../src/run';
+import type { PipelineNode, Standards } from '../src/standards';
+
+const nodes: PipelineNode[] = [
+  {
+    id: 'make',
+    type: 'agent',
+    agent: 'maker',
+    commit: true,
+    prompt: 'Do .flask-job/task.md.',
+    outcomes: ['done', 'blocked'],
+    display: { name: 'Make', description: 'Writes it.' },
+  },
+  {
+    id: 'gate',
+    type: 'gate',
+    outcomes: ['pass', 'fail', 'violation'],
+    checks: [
+      { use: 'protected', name: 'protected', onFail: 'violation' },
+      { use: 'command', name: 'tests', run: '{checkCommand}', onFail: 'fail' },
+    ],
+    display: { name: 'Checks' },
+  },
+  { id: 'look', type: 'agent', agent: 'critic', outcomes: ['approve', 'changes'], display: { name: 'Look' } },
+  { id: 'good', type: 'terminal', outcome: 'ready', display: { name: 'good', description: 'Fit to merge.' } },
+  { id: 'bad', type: 'terminal', outcome: 'rejected', display: { name: 'bad', description: 'Turned down.' } },
+];
+const transitions = [
+  { from: 'make', on: 'done', to: 'gate' },
+  { from: 'make', on: 'blocked', to: 'bad' },
+  { from: 'gate', on: 'pass', to: 'look' },
+  { from: 'gate', on: 'fail', to: 'make' },
+  { from: 'gate', on: 'violation', to: 'bad' },
+  { from: 'look', on: 'approve', to: 'good' },
+  { from: 'look', on: 'changes', to: 'make' },
+];
+const pipeline = (id: string, useWhen: string, takes: 'task' | 'job') => ({
+  id,
+  name: `The ${id}`,
+  description: '',
+  useWhen,
+  takes,
+  spec: { id, startsFrom: takes, entry: 'make', display: { name: id }, nodes, transitions },
+});
+const standards = {
+  version: '1',
+  pipelines: [pipeline('usual', 'an ordinary task', 'task'), pipeline('again', 'more of it', 'job')],
+  agents: ['maker', 'critic'].map((id) => ({ id, label: id, instructions: '', skills: [] })),
+  checks: { alwaysProtected: [], secretPattern: 'AKIA[0-9A-Z]{16}' },
+  outcomes: { ready: { push: true, pr: true }, rejected: { push: false, pr: false } },
+  repositories: [
+    {
+      id: 'web',
+      repoUrl: 'git@github.com:acme/web.git',
+      defaultBranch: 'main',
+      checkCommand: 'sh check.sh',
+      protectedPaths: ['accept/**'],
+    },
+  ],
+} as unknown as Standards;
+
+function clone() {
+  const top = mkdtempSync(join(tmpdir(), 'auto-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: top, stdio: 'pipe' }).toString().trim();
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(top, file)), { recursive: true });
+    writeFileSync(join(top, file), text);
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 't');
+  git('config', 'user.email', 't@example.invalid');
+  git('remote', 'add', 'origin', 'https://github.com/acme/web.git');
+  // Nothing is fetched in a test.
+  git('config', 'url./nowhere/.insteadOf', 'https://github.com/');
+  write('check.sh', '! grep -rq BROKEN src.js || { echo "not ok 1 the sum is right"; exit 1; }\n');
+  write('src.js', 'one\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+  const show = (): string => {
+    const step = next(top, standards);
+    const text = news(top, step, waits(top, step.run, standards));
+    step.run.shown = step.run.history.length;
+    writeFileSync(join(top, '.flask-run', 'run.json'), JSON.stringify(step.run));
+    return text;
+  };
+  const start = (task: string, pipe = 'usual') => {
+    startRun(standards, { directory: top, task, pipeline: pipe, report: false, hold: true });
+    return show();
+  };
+  // What a phase's subagent leaves, and the outcome it gave.
+  const phase = (node: string, visit: number, outcome: string, output: string, findings?: unknown[]) => {
+    write(`.flask-run/${node}/${visit}/output.md`, `${output}\n`);
+    if (findings) write(`.flask-run/${node}/${visit}/findings.json`, JSON.stringify(findings));
+    done(top, outcome, '', { commit: 'Change it' });
+    return show();
+  };
+  const run = (): LocalRun => readRun(top)!;
+  const hook = (event: string, input: HookInput = {}) =>
+    onHook(event, top, input, standards) as { hookSpecificOutput: Record<string, string> } | null;
+  return { top, git, write, start, phase, show, run, hook };
+}
+
+test('a run is told in the same shape: its phases, each as it starts and ends, and the end', () => {
+  const c = clone();
+  const first = c.start('Add a page\nwith details');
+  // The server knows a run here as a job, and takes no other name for one.
+  assert.match(c.run().id, /^job-[a-f0-9]{8}$/);
+  assert.match(first, /^### OpenFlask · The usual\n/);
+  assert.match(first, /\*\*Task:\*\* Add a page {2}\n/);
+  assert.match(first, /\*\*Phases:\*\* 1\. Make → 2\. Checks → 3\. Look/);
+  assert.match(first, /▶ \*\*Phase 1: Make started\.\*\* Writes it\.$/);
+
+  c.write('src.js', 'two\n');
+  const second = c.phase('make', 1, 'done', 'Added the page.');
+  assert.ok(!second.includes('### OpenFlask'), 'the opening is told once');
+  assert.match(second, /^✔ \*\*Phase 1: Make finished: done\*\* \(\d+s\)\n\nAdded the page\./);
+  assert.match(second, /\*\*Changed so far:\*\* `src\.js` \(\+1 −1\)/);
+  assert.match(second, /✔ \*\*Phase 2: Checks passed\*\* \(\d+s\): protected files, `sh check\.sh`/);
+  assert.match(second, /▶ \*\*Phase 3: Look started\.\*\*$/);
+
+  const third = c.phase('look', 1, 'approve', 'Nothing to fix.');
+  assert.match(third, /^✔ \*\*Phase 3: Look finished: approve\*\*/);
+  assert.match(third, /### OpenFlask · finished: ready\n\nFit to merge\./);
+  assert.match(third, /Nothing is pushed yet\. \*\*Should I open the pull request\?\*\*$/);
+  assert.equal(c.run().published, undefined);
+});
+
+test('a phase that sends the work back says why, and the next round is counted', () => {
+  const c = clone();
+  c.start('Add a page');
+  c.write('src.js', 'BROKEN\n');
+  const failed = c.phase('make', 1, 'done', 'Added it.');
+  assert.match(failed, /✖ \*\*Phase 2: Checks: fail\*\*[\s\S]*not ok 1 the sum is right/);
+  assert.match(failed, /▶ \*\*Phase 1: Make \(round 2\) started\.\*\*/);
+  c.write('src.js', 'fine\n');
+  c.phase('make', 2, 'done', 'Mended it.');
+  const back = c.phase('look', 1, 'changes', 'One thing.', [
+    { severity: 'high', file: 'src.js', line: 3, title: 'wrong sum' },
+  ]);
+  assert.match(back, /✖ \*\*Phase 3: Look finished: changes\*\*/);
+  assert.match(back, /- \*\*high:\*\* wrong sum \(`src\.js:3`\)/);
+  assert.match(back, /Make \(round 3\) started/);
+});
+
+test('a run with nothing to publish does not ask to', () => {
+  const c = clone();
+  c.start('Add a page');
+  const end = c.phase('make', 1, 'blocked', 'It cannot be done.');
+  assert.match(end, /finished: rejected\n\nTurned down\./);
+  assert.ok(!end.includes('pull request'));
+});
+
+test('a phase is given the names its files have here', () => {
+  const c = clone();
+  c.start('Add a page');
+  const step = readFileSync(join(c.top, '.flask-run', 'STEP.md'), 'utf8');
+  assert.match(step, /Do \.flask-run\/task\.md\./);
+});
+
+test('more on the last run goes on with its branch, and keeps the first request', () => {
+  const c = clone();
+  c.start('Add a page');
+  c.write('src.js', 'two\n');
+  c.phase('make', 1, 'done', 'Added it.');
+  c.phase('look', 1, 'approve', 'Good.');
+  const branch = c.run().branch;
+  c.start('Make it blue', 'again');
+  assert.equal(c.run().branch, branch);
+  c.write('src.js', 'three\n');
+  c.phase('make', 1, 'done', 'Blue.');
+  c.phase('look', 1, 'approve', 'Good.');
+  c.start('Make it red', 'again');
+  assert.equal(readFileSync(join(c.top, '.flask-run', 'previous', 'original-task.md'), 'utf8'), 'Add a page\n');
+});
+
+test('a session is told which pipelines there are, and of a run under way', () => {
+  const c = clone();
+  const before = c.hook('session-start')!.hookSpecificOutput.additionalContext;
+  assert.match(before, /- usual: an ordinary task/);
+  assert.match(before, /- again: a change or addition to what the last run here did/);
+  assert.match(before, /accept\/\*\*/);
+  assert.ok(!before.includes('under way'));
+  c.start('Add a page');
+  assert.match(
+    c.hook('session-start')!.hookSpecificOutput.additionalContext,
+    /under way: "Add a page", at the phase Make/,
+  );
+});
+
+test('what a command has for the person is shown once, right after it', () => {
+  const c = clone();
+  assert.equal(c.hook('after-command'), null);
+  keepForPerson(c.top, '### OpenFlask · X\n\n▶ **Phase 1: Make started.** Writes `it`.');
+  assert.deepEqual(c.hook('after-command'), {
+    systemMessage: '\nOpenFlask · X\n\n▶ Phase 1: Make started. Writes it.\n',
+  });
+  assert.equal(c.hook('after-command'), null);
+});
+
+test('in a run only its subagents edit, and no one a protected file', () => {
+  const c = clone();
+  const edit = (file: string, agent_id?: string) =>
+    c.hook('before-edit', { tool_input: { file_path: join(c.top, file) }, ...(agent_id ? { agent_id } : {}) })
+      ?.hookSpecificOutput.permissionDecision;
+  assert.equal(edit('src.js'), undefined);
+  assert.equal(edit('accept/a.js'), 'ask');
+  assert.equal(edit('../elsewhere.js'), undefined);
+  c.start('Add a page');
+  assert.equal(edit('src.js'), 'deny');
+  assert.equal(edit('src.js', 'a1'), undefined);
+  assert.equal(edit('accept/a.js', 'a1'), 'deny');
+  assert.equal(edit('.flask-run/make/1/output.md'), undefined);
+});
+
+test('the hooks go beside what the settings hold, and are not added twice', () => {
+  const c = clone();
+  assert.equal(hasHooks(c.top), false);
+  const mine = { type: 'command', command: 'mine' };
+  c.write(
+    '.claude/settings.local.json',
+    JSON.stringify({ model: 'x', permissions: { allow: ['Read(a)'] }, hooks: { SessionStart: [{ hooks: [mine] }] } }),
+  );
+  assert.equal(hasHooks(c.top), false);
+  writeHooks(c.top, '/client/dist/flask.js');
+  writeHooks(c.top, '/client/dist/flask.js');
+  const file = JSON.parse(readFileSync(join(c.top, '.claude', 'settings.local.json'), 'utf8')) as {
+    model: string;
+    permissions: { allow: string[] };
+    hooks: Record<string, unknown[]>;
+  };
+  assert.equal(file.model, 'x');
+  assert.equal(file.hooks.SessionStart.length, 2);
+  assert.equal(file.hooks.PreToolUse.length, 1);
+  assert.equal(file.permissions.allow.filter((a) => a === 'Bash(flask run:*)').length, 1);
+  assert.ok(file.permissions.allow.includes('Read(a)'));
+  assert.ok(!file.permissions.allow.some((a) => a.includes('publish')));
+  assert.equal(hasHooks(c.top), true);
+});

@@ -1,0 +1,157 @@
+// What the person sees of a local run, always in the same shape: the pipeline and its phases when it starts, then each phase as
+// it starts and as it ends. It is made here, from what is recorded, and not left to the agent: the agent passes it on.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { contextDir, tryGit, type Entry, type LocalRun, type Step } from './run';
+import type { PipelineNode } from './standards';
+
+interface Finding {
+  severity?: string;
+  file?: string;
+  line?: number;
+  title?: string;
+}
+
+// The way through the pipeline when all goes well: the first outcome of every step.
+export function route(run: Pick<LocalRun, 'spec'>): PipelineNode[] {
+  const out: PipelineNode[] = [];
+  let id: string | undefined = run.spec.entry;
+  while (id) {
+    const node: PipelineNode | undefined = run.spec.nodes.find((n) => n.id === id);
+    if (!node || node.type === 'terminal' || out.includes(node)) break;
+    out.push(node);
+    const good: string | undefined = node.outcomes?.[0] ?? (node.type === 'gate' ? 'pass' : undefined);
+    id = run.spec.transitions.find((t) => t.from === node.id && t.on === good)?.to;
+  }
+  return out;
+}
+
+const lasted = (ms: number): string => {
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+};
+const cut = (text: string, length: number): string =>
+  text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
+
+function named(run: LocalRun, node: PipelineNode, visit: number): string {
+  const at = route(run).indexOf(node);
+  return `${at < 0 ? '' : `Phase ${at + 1}: `}${node.display.name}${visit > 1 ? ` (round ${visit})` : ''}`;
+}
+
+export function opening(run: LocalRun): string {
+  const task = run.task.split('\n')[0];
+  return [
+    `### OpenFlask · ${run.pipelineName}`,
+    '',
+    `**Task:** ${cut(task, 200)}  `,
+    `**Branch:** \`${run.branch}\`  `,
+    `**Phases:** ${route(run)
+      .map((n, i) => `${i + 1}. ${n.display.name}`)
+      .join(' → ')}`,
+  ].join('\n');
+}
+
+export function starting(run: LocalRun, node: PipelineNode, visit: number): string {
+  return `▶ **${named(run, node, visit)} started.** ${node.display.description ?? ''}`.trimEnd();
+}
+
+function filesChanged(top: string, run: LocalRun): string {
+  const lines = (tryGit(top, 'diff', '--numstat', '--no-renames', `origin/${run.baseBranch}...HEAD`) ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split('\t'));
+  if (!lines.length) return '';
+  const sum = (i: number): number => lines.reduce((n, l) => n + (Number(l[i]) || 0), 0);
+  const names = lines.slice(0, 6).map((l) => `\`${l[2]}\``);
+  const more = lines.length > names.length ? ` and ${lines.length - names.length} more` : '';
+  return `**Changed so far:** ${names.join(', ')}${more} (+${sum(0)} −${sum(1)})`;
+}
+
+function findings(top: string, entry: Entry): string[] {
+  const file = join(contextDir(top), entry.node, String(entry.visit), 'findings.json');
+  if (!existsSync(file)) return [];
+  const all = JSON.parse(readFileSync(file, 'utf8')) as Finding[];
+  return all.map(
+    (f) =>
+      `- **${f.severity ?? 'finding'}:** ${f.title ?? ''}${f.file ? ` (\`${f.file}${f.line ? `:${f.line}` : ''}\`)` : ''}`,
+  );
+}
+
+const checksOf = (run: LocalRun, node: PipelineNode): string =>
+  (node.checks ?? [])
+    .flatMap((c) => {
+      if (c.use === 'protected') return ['protected files'];
+      if (c.use === 'secrets') return ['secrets'];
+      if (c.use !== 'command') return [];
+      const command = (c.run ?? '').split('{checkCommand}').join(run.checkCommand).trim();
+      return command ? [`\`${command}\``] : [];
+    })
+    .join(', ');
+
+// The lines of a failed command that say what failed, where they can be told; else its end.
+function failure(summary: string): string {
+  const lines = summary.split('\n').filter((l) => l.trim());
+  const telling = lines.filter((l) => /✖|✗|^\s*not ok|\bFAIL(ED)?\b|\berror\b/i.test(l));
+  const shown = (telling.length ? telling.slice(0, 6) : lines.slice(-6)).map((l) => cut(l.trim(), 200));
+  return `\`\`\`text\n${shown.join('\n').replaceAll('```', "'''")}\n\`\`\``;
+}
+
+// How one phase ended. `since` is when it started.
+export function ended(top: string, run: LocalRun, entry: Entry, since: number): string {
+  const node = run.spec.nodes.find((n) => n.id === entry.node);
+  if (!node) return '';
+  const name = named(run, node, entry.visit);
+  const time = lasted(entry.at - since);
+  if (entry.kind === 'gate') {
+    const checks = checksOf(run, node);
+    return entry.outcome === (node.outcomes?.[0] ?? 'pass')
+      ? `✔ **${name} passed** (${time})${checks ? `: ${checks}` : ''}`
+      : `✖ **${name}: ${entry.outcome}** (${time})\n\n${failure(entry.summary)}`;
+  }
+  const good = entry.outcome === node.outcomes?.[0];
+  const found = findings(top, entry);
+  return [
+    `${good ? '✔' : '✖'} **${name} finished: ${entry.outcome}** (${time})`,
+    cut(entry.summary, 4000),
+    ...(found.length ? [found.join('\n')] : []),
+    ...(node.commit ? [filesChanged(top, run)] : []),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function closing(top: string, run: LocalRun, waiting: boolean): string {
+  const end = run.spec.nodes.find((n) => n.type === 'terminal' && n.id === run.endedAt);
+  const last = run.history.at(-1);
+  const rounds = run.history.filter((h) => h.kind === 'agent').length;
+  return [
+    `### OpenFlask · ${run.outcome === 'stopped' ? 'stopped' : `finished: ${run.outcome}`}`,
+    [
+      // What the pipeline says of publishing is of the server's run; what happened here is said below.
+      end?.display.description,
+      `${rounds} agent ${rounds === 1 ? 'phase' : 'phases'}, ${lasted((last?.at ?? Date.now()) - run.startedAt)} in all, on \`${run.branch}\`.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    filesChanged(top, run).replace('Changed so far', 'Changed'),
+    ...(waiting ? ['Nothing is pushed yet. **Should I open the pull request?**'] : []),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+// What is new since the person was last told: the opening once, every phase that ended, and the phase that starts or the end.
+export function news(top: string, step: Step, waiting: boolean): string {
+  const { run } = step;
+  // A run brought here from OpenFlask has phases that ended there: those are not told again.
+  const from = run.shown ?? run.history.filter((h) => h.at < run.startedAt).length;
+  const parts = run.shown === undefined ? [opening(run)] : [];
+  run.history.forEach((entry, i) => {
+    if (i < from) return;
+    const since = Math.max(run.startedAt, run.history[i - 1]?.at ?? 0);
+    parts.push(ended(top, run, entry, since));
+  });
+  if (step.kind === 'ended') parts.push(closing(top, run, waiting));
+  else if (step.node) parts.push(starting(run, step.node, step.visit ?? 1));
+  return parts.filter(Boolean).join('\n\n');
+}

@@ -90,6 +90,56 @@ flask followup <job> "also handle empty input"
 OpenFlask works on the repository as it is on its host (GitHub), not on your files: push what you want it
 to see, and write each task so that it makes sense on its own.
 
+## On in a project, without asking
+
+Turn it on once in a clone, and ask Claude Code for changes as you always do:
+
+```sh
+cd ~/code/web-app
+flask init
+```
+
+From your next session there, every change is an OpenFlask run on your machine, always in the same shape:
+
+```text
+OpenFlask · Standard
+Task: Add a 404 page
+Phases: 1. Build → 2. Check code → 3. Review
+
+▶ Phase 1: Build started.
+✔ Phase 1: Build finished: done (1m 8s)
+  what was done, and the files changed
+✔ Phase 2: Check code passed: protected files, secrets, `npm test`
+▶ Phase 3: Review started.
+...
+OpenFlask · finished: ready
+Should I open the pull request?
+```
+
+- **The pipeline fits the request**: a bug report is reproduced before it is fixed, and a plan builds nothing.
+- **Each phase is a subagent** with a fresh context, given its instructions and what the earlier phases made.
+- **You see each phase** as it starts and ends.
+- **Nothing is pushed** until you say so (`flask publish`).
+
+A question is just answered. A change takes longer and uses more of your model than without OpenFlask. Claude Code asks you
+before it runs a command you have not allowed, in a phase too. `flask off` pauses it in the clone, `flask on` turns it on
+again. It is for Claude Code only, and for you only: the hooks are in `.claude/settings.local.json`, which git ignores there.
+
+### Which model each phase runs on
+
+Your company's pipelines say what each step prefers: a model, how strong a one (`quality`) and how much thought (`reasoning`).
+In Claude Code a phase runs on the preferred model if it is one of Anthropic's, else on the one your OpenFlask names for that
+quality, and with neither on your own. This is for the phases only: the conversation itself stays on your model.
+
+A cap keeps any phase from going higher than you want. There is none until you set one:
+
+```sh
+flask cap quality high        # nothing stronger than "high"
+flask cap reasoning medium
+flask cap                     # what is set
+flask cap reset               # or: flask cap reset quality
+```
+
 ## Finish what you started
 
 Work as you always do, commit, and tell your agent *"complete it with OpenFlask"*. You don't pick a mode:
@@ -114,12 +164,12 @@ so a run works even when OpenFlask cannot be reached.
 ```
 You:    "Do this here, the company's way."
 Agent:  flask run "Add a pricing page"           # a branch of its own, and the first step
-        ... builds with you in the conversation; a review runs in a fresh subagent ...
-        flask done done "Added the pricing page"  # commits, runs the checks, says what is next
+        ... a subagent builds it ...
+        flask done done --commit "Add a pricing page"  # commits, runs the checks, says what is next
 ```
 
-- Steps that continue the conversation (build) run with you in the main conversation; steps that start
-  fresh (a review) run in a subagent per agent, which `flask setup` installs (Claude Code, OpenCode).
+- Each step runs in a subagent per agent, which `flask setup` installs (Claude Code, OpenCode), and you are told as each
+  one starts and ends.
 - The checks (protected paths, secrets, the repository's check command) run in your clone, and you see
   their output.
 - `flask reporting on|off`: on, the run shows in OpenFlask, marked local; what happens while OpenFlask cannot be
@@ -137,10 +187,12 @@ sends its agent a message.
 |---|---|
 | `flask login [url]` / `logout` / `whoami` | Sign in through the browser, sign out, show who you are |
 | `flask setup [agent...]` | Connect your coding agents and install the skill |
+| `flask init` / `off` / `on` | Every change you ask Claude Code for in this clone is run in phases; pause it |
+| `flask cap [quality\|reasoning <level>]` / `cap reset` | The highest model quality and reasoning a phase may use here |
 | `flask doctor [--json]` | What is set up and what is missing |
 | `flask projects` | The repositories you can work on |
 | `flask start <project> "<task>"` / `finish <project> "<what is left>"` | Give work to OpenFlask from your clone: finishes yours, or starts new |
-| `flask run [--local] "<task>"` / `next` / `done <outcome> "<summary>"` / `run --stop` | Run a pipeline on your machine |
+| `flask run [--local] "<task>"` / `next` / `done <outcome>` / `publish` / `run --stop` | Run a pipeline on your machine |
 | `flask pull <job>` | Carry a job on OpenFlask on here |
 | `flask standards [refresh]` / `reporting [on\|off]` | The pipelines kept here; whether local runs are reported |
 | `flask watch <job>` / `say <job> "<message>"` | Follow OpenFlask's agent, tell it something |

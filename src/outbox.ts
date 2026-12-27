@@ -123,7 +123,8 @@ export async function flush(
       continue;
     }
     try {
-      await api.reportLocalRun(id, box.run, rest, waitMs);
+      // Runs started before they were named as the server names them are still waiting here under "run-".
+      await api.reportLocalRun(id.replace(/^run-/, 'job-'), box.run, rest, waitMs);
       sent += rest.length;
       box.sent = box.events.length;
       box.started = true;

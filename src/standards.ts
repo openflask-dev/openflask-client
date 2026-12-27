@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { RestApi } from './api';
 import { configPath } from './config';
+import type { Harness, ModelRun } from './models';
 
 export interface PipelineNode {
   id: string;
@@ -18,6 +19,8 @@ export interface PipelineNode {
   checks?: Array<{ use: 'changed' | 'protected' | 'secrets' | 'command'; name: string; run?: string; onFail: string }>;
   method?: string;
   outcome?: string;
+  // What an agent step runs on (missing from standards of an older server).
+  run?: ModelRun;
   display: { name: string; description?: string };
 }
 
@@ -47,7 +50,9 @@ export interface Standards {
     instructions: string;
     skills: Array<{ id: string; body: string }>;
     shell: boolean;
+    run?: ModelRun;
   }>;
+  harnesses?: Record<string, Harness>;
   checks: { alwaysProtected: string[]; secretPattern: string };
   // What each way of ending does to the repository (missing from standards kept before it was sent).
   outcomes?: Record<string, { push: boolean; pr: boolean }>;
