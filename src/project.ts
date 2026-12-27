@@ -33,6 +33,8 @@ function prepare(top: string): string {
     throw new Error('.claude/settings.local.json is committed in this repository, so OpenFlask will not write to it');
   ignoreContext(top);
   excludeHere(top, '.claude/settings.local.json');
+  // Where "claude --worktree" puts its folders, which would else read as unsaved work and stop a run.
+  excludeHere(top, '.claude/worktrees/');
   // A status line of their own, for all projects or for this one, is not replaced.
   const own = [userFile(), join(top, '.claude', 'settings.json')].some(
     (path) => existsSync(path) && /"statusLine"/.test(readFileSync(path, 'utf8')),

@@ -139,6 +139,18 @@ before it runs a command you have not allowed, in a phase too. It is for Claude 
 `flask off` pauses a clone and `flask on` turns it on again. `flask init --remove` takes the project out, and
 `flask uninstall` takes the hooks out of Claude Code.
 
+### More than one job at a time
+
+A folder holds one run. For a second job, start another session in a Git worktree of its own, which has its own files,
+branch and run:
+
+```sh
+claude --worktree fix-login
+```
+
+A worktree is a fresh checkout: install the project's dependencies there first. To have Claude Code copy files Git
+ignores, such as `.env`, list them in `.worktreeinclude`.
+
 ### Which model each phase runs on
 
 Your company's pipelines say what each step prefers: a model, how strong a one (`quality`) and how much thought (`reasoning`).
