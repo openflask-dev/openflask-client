@@ -92,7 +92,7 @@ to see, and write each task so that it makes sense on its own.
 
 ## On in a project, without asking
 
-Turn it on once in a clone, and ask Claude Code for changes as you always do:
+Set up a project once, and ask Claude Code for changes as you always do:
 
 ```sh
 cd ~/code/web-app
@@ -125,8 +125,19 @@ From your next session there, every change is an OpenFlask run on your machine, 
   pull request at the end, use a work stream (a parent issue with sub-issues).
 
 A question is just answered. A change takes longer and uses more of your model than without OpenFlask. Claude Code asks you
-before it runs a command you have not allowed, in a phase too. `flask off` pauses it in the clone, `flask on` turns it on
-again. It is for Claude Code only, and for you only: the hooks are in `.claude/settings.local.json`, which git ignores there.
+before it runs a command you have not allowed, in a phase too. It is for Claude Code only.
+
+**What `flask init` writes, none of it committed:**
+
+- **For you, once:** the hooks and the right to run `flask`, in `~/.claude/settings.json`. They do nothing in a project
+  that is not set up.
+- **For the project:** its repository in your list (`flask init --list`), so your other clones of it are covered, and what
+  must not reach other projects (waiting for phases, the status line, the run's own files) in
+  `.claude/settings.local.json`, which git ignores. A new clone gets this in its first session, so start a second one
+  there. Where that file is committed, `flask init` leaves it alone and stops.
+
+`flask off` pauses a clone and `flask on` turns it on again. `flask init --remove` takes the project out, and
+`flask uninstall` takes the hooks out of Claude Code.
 
 ### Which model each phase runs on
 
@@ -190,7 +201,8 @@ sends its agent a message.
 |---|---|
 | `flask login [url]` / `logout` / `whoami` | Sign in through the browser, sign out, show who you are |
 | `flask setup [agent...]` | Connect your coding agents and install the skill |
-| `flask init` / `off` / `on` | Every change you ask Claude Code for in this clone is run in phases; pause it |
+| `flask init` / `off` / `on` | Every change you ask Claude Code for in this project is run in phases; pause it |
+| `flask uninstall` | Take OpenFlask's hooks out of Claude Code |
 | `flask cap [quality\|reasoning <level>]` / `cap reset` | The highest model quality and reasoning a phase may use here |
 | `flask doctor [--json]` | What is set up and what is missing |
 | `flask projects` | The repositories you can work on |
@@ -225,7 +237,7 @@ the dashboard (account button -> Configure account) and use `flask login <url> -
 
 ```sh
 git pull && npm install                      # update, in the openflask-client folder
-flask logout && npm unlink -g openflask-client   # remove
+flask uninstall && flask logout && npm unlink -g openflask-client   # remove
 ```
 
 To remove it from your agents too: delete the `flask` MCP server from each (`claude mcp remove flask

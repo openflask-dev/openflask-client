@@ -2,7 +2,10 @@
 // call `flask hook <event>`. At the start of a session the agent is told that programming here is done as an OpenFlask run, whose
 // phases are subagents and whose overview the person sees. A protected file is changed only when the person says so.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { remoteRepo } from './checkout';
+import { configPath } from './config';
 import { personSaid, withPerson } from './together';
 import { CONTEXT_DIR, git, glob, readRun, repositoryOf, tryGit, type LocalRun } from './run';
 import type { PipelineNode, Standards } from './standards';
@@ -114,7 +117,11 @@ function showPerson(top: string): Answer {
   return { systemMessage: `\n${text.replace(/\*\*|^#+ |`/gm, '').replace(/ {2}$/gm, '')}\n` };
 }
 
-export const isOn = (top: string): boolean => tryGit(top, 'config', '--bool', 'flask.auto') === 'true';
+// On where the clone says so; where it says nothing, when its repository is one the person has set up.
+export function isOn(top: string): boolean {
+  const said = tryGit(top, 'config', '--bool', 'flask.auto');
+  return said ? said === 'true' : isListed(top);
+}
 export const turn = (top: string, on: boolean): void => void git(top, 'config', 'flask.auto', String(on));
 
 export function onHook(event: string, top: string, input: HookInput, standards: Standards): Answer {
@@ -132,7 +139,10 @@ export function onHook(event: string, top: string, input: HookInput, standards: 
   throw new Error(`unknown hook "${event}"`);
 }
 
-// ---- flask init ----
+// ---- setting up ----
+//
+// The hooks and the right to run flask are the person's own, for every project, so a newer client's reach them all. A
+// project adds only what would be wrong everywhere else, in its settings.local.json, which is not committed.
 
 const EVENTS: Array<{ event: string; name: string; matcher?: string }> = [
   { event: 'SessionStart', name: 'session-start' },
@@ -141,17 +151,9 @@ const EVENTS: Array<{ event: string; name: string; matcher?: string }> = [
   { event: 'PostToolUse', name: 'after-command', matcher: 'Bash' },
 ];
 
-// What a run needs at every phase, so that the person is not asked each time. Publishing is not among them.
-const ALLOWED = [
-  'Bash(flask run:*)',
-  'Bash(flask next:*)',
-  'Bash(flask done:*)',
-  'Bash(flask ask:*)',
-  'Bash(flask approve:*)',
-  'Bash(flask revise:*)',
-  `Read(${CONTEXT_DIR}/**)`,
-  `Edit(${CONTEXT_DIR}/**)`,
-];
+// What a run needs at every phase, so that the person is not asked each time.
+const COMMANDS = ['run', 'next', 'done', 'ask', 'approve', 'revise'].map((c) => `Bash(flask ${c}:*)`);
+const FILES = [`Read(${CONTEXT_DIR}/**)`, `Edit(${CONTEXT_DIR}/**)`];
 
 interface Hook {
   type: string;
@@ -168,10 +170,12 @@ interface Settings {
 }
 
 const isOurs = (h: Hook): boolean => /flask(\.js)?"? hook [a-z-]+/.test([h.command, ...(h.args ?? [])].join(' '));
-const settingsFile = (top: string): string => join(top, '.claude', 'settings.local.json');
+const ourStatusLine = (s: Settings): boolean => Boolean(s.statusLine?.command.endsWith(' statusline'));
+const projectFile = (top: string): string => join(top, '.claude', 'settings.local.json');
+export const userFile = (env: NodeJS.ProcessEnv = process.env): string =>
+  join(env.CLAUDE_CONFIG_DIR ?? join(env.HOME ?? homedir(), '.claude'), 'settings.json');
 
-function readSettings(top: string): Settings {
-  const file = settingsFile(top);
+function readSettings(file: string): Settings {
   if (!existsSync(file) || !readFileSync(file, 'utf8').trim()) return {};
   try {
     return JSON.parse(readFileSync(file, 'utf8')) as Settings;
@@ -180,53 +184,133 @@ function readSettings(top: string): Settings {
   }
 }
 
-export const hasHooks = (top: string): boolean =>
-  Object.values(readSettings(top).hooks ?? {}).some((groups) => groups.some((g) => g.hooks?.some(isOurs)));
+// Written without the parts that have nothing left in them.
+function writeSettings(file: string, settings: Settings): string {
+  const out: Settings = { ...settings };
+  if (out.env && !Object.keys(out.env).length) delete out.env;
+  if (out.hooks && !Object.keys(out.hooks).length) delete out.hooks;
+  if (out.permissions?.allow && !out.permissions.allow.length) delete out.permissions.allow;
+  if (out.permissions && !Object.keys(out.permissions).length) delete out.permissions;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
+  return file;
+}
+
+function withoutOurs(hooks: Hooks = {}): Hooks {
+  const kept: Hooks = {};
+  for (const [event, groups] of Object.entries(hooks)) {
+    const rest = groups
+      .map((g) => ({ ...g, hooks: g.hooks?.filter((h) => !isOurs(h)) }))
+      .filter((g) => g.hooks?.length);
+    if (rest.length) kept[event] = rest;
+  }
+  return kept;
+}
+
+const allowing = (settings: Settings, add: string[], remove: string[] = []): Settings['permissions'] => ({
+  ...settings.permissions,
+  allow: [...new Set([...(settings.permissions?.allow ?? []).filter((a) => !remove.includes(a)), ...add])],
+});
+
+export function installUser(client: string): string {
+  const file = userFile();
+  const settings = readSettings(file);
+  const hooks = withoutOurs(settings.hooks);
+  for (const e of EVENTS)
+    (hooks[e.event] ??= []).push({
+      ...(e.matcher ? { matcher: e.matcher } : {}),
+      // Both named in full: an agent started from the desktop has no shell's PATH, and Python has a "flask" too.
+      hooks: [{ type: 'command', command: process.execPath, args: [client, 'hook', e.name, 'user'], timeout: 15 }],
+    });
+  return writeSettings(file, { ...settings, hooks, permissions: allowing(settings, COMMANDS) });
+}
+
+export function removeUser(): void {
+  const file = userFile();
+  if (!existsSync(file)) return;
+  const settings = readSettings(file);
+  writeSettings(file, {
+    ...settings,
+    hooks: withoutOurs(settings.hooks),
+    permissions: allowing(settings, [], COMMANDS),
+  });
+}
+
+const hooked = (file: string, event?: string): boolean =>
+  Object.entries(readSettings(file).hooks ?? {}).some(
+    ([name, groups]) => (!event || name === event) && groups.some((g) => g.hooks?.some(isOurs)),
+  );
+// A clone set up by an earlier client has hooks of its own, which the person's own then leave the work to.
+export const hasOwnHooks = (top: string): boolean => hooked(projectFile(top));
+export const hasHooks = (top: string): boolean => hasOwnHooks(top) || hooked(userFile());
+// Without the hook that tells of the person's message, their answer cannot be told from the agent's.
+export const hearsPerson = (top: string): boolean =>
+  hooked(userFile(), 'UserPromptSubmit') || hooked(projectFile(top), 'UserPromptSubmit');
 
 // A phase is waited for: in the background, nobody can tell whether the run is still going. Claude Code reads this when a
 // session starts, and it holds for every subagent of the project, so it is there only while OpenFlask is on.
 const WAIT = { CLAUDE_CODE_FORK_SUBAGENT: '0' };
 
+export const isPrepared = (top: string): boolean =>
+  readSettings(projectFile(top)).env?.CLAUDE_CODE_FORK_SUBAGENT === WAIT.CLAUDE_CODE_FORK_SUBAGENT;
+
 export function waitForSubagents(top: string, wait: boolean): void {
-  const settings = readSettings(top);
+  const settings = readSettings(projectFile(top));
   const env: Record<string, string> = { ...settings.env, ...WAIT };
   if (!wait) delete env.CLAUDE_CODE_FORK_SUBAGENT;
-  writeFileSync(settingsFile(top), `${JSON.stringify({ ...settings, env }, null, 2)}\n`);
+  writeSettings(projectFile(top), { ...settings, env });
 }
 
-// Puts the hooks in the project's settings, in place of any it put there before, and leaves the rest of the file alone.
-// A clone set up by an earlier client has no hook that tells of the person's message until "flask init" is run again.
-export const hearsPerson = (top: string): boolean =>
-  (readSettings(top).hooks?.UserPromptSubmit ?? []).some((g) => g.hooks?.some(isOurs));
-
-export function writeHooks(top: string, client: string, ownStatusLine = false): string {
-  const settings = readSettings(top);
-  const hooks: Hooks = {};
-  for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
-    const kept = groups
-      .map((g) => ({ ...g, hooks: g.hooks?.filter((h) => !isOurs(h)) }))
-      .filter((g) => g.hooks?.length);
-    if (kept.length) hooks[event] = kept;
-  }
-  for (const e of EVENTS)
-    (hooks[e.event] ??= []).push({
-      ...(e.matcher ? { matcher: e.matcher } : {}),
-      // Both named in full: an agent started from the desktop has no shell's PATH, and Python has a "flask" too.
-      hooks: [{ type: 'command', command: process.execPath, args: [client, 'hook', e.name], timeout: 15 }],
-    });
-  const allow = [...new Set([...(settings.permissions?.allow ?? []), ...ALLOWED])];
-  const env = { ...settings.env, ...WAIT };
+export function writeProject(top: string, client: string, ownStatusLine = false): string {
+  const settings = readSettings(projectFile(top));
   // Theirs, where they have one, stays.
-  const ours = !settings.statusLine || settings.statusLine.command.endsWith(' statusline');
-  const statusLine =
-    ours && !ownStatusLine
-      ? { type: 'command', command: `"${process.execPath}" "${client}" statusline`, refreshInterval: 2 }
-      : settings.statusLine;
-  const file = settingsFile(top);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    `${JSON.stringify({ ...settings, env, ...(statusLine ? { statusLine } : {}), permissions: { ...settings.permissions, allow }, hooks }, null, 2)}\n`,
-  );
-  return file;
+  const theirs = ownStatusLine || (settings.statusLine && !ourStatusLine(settings));
+  return writeSettings(projectFile(top), {
+    ...settings,
+    env: { ...settings.env, ...WAIT },
+    ...(theirs
+      ? {}
+      : {
+          statusLine: { type: 'command', command: `"${process.execPath}" "${client}" statusline`, refreshInterval: 2 },
+        }),
+    hooks: withoutOurs(settings.hooks),
+    permissions: allowing(settings, FILES, COMMANDS),
+  });
+}
+
+export function clearProject(top: string): void {
+  if (!existsSync(projectFile(top))) return;
+  const settings = readSettings(projectFile(top));
+  const env = { ...settings.env };
+  delete env.CLAUDE_CODE_FORK_SUBAGENT;
+  if (ourStatusLine(settings)) delete settings.statusLine;
+  writeSettings(projectFile(top), {
+    ...settings,
+    env,
+    hooks: withoutOurs(settings.hooks),
+    permissions: allowing(settings, [], [...FILES, ...COMMANDS]),
+  });
+}
+
+// ---- the projects set up ----
+
+// By repository, so that another clone of one is covered too.
+const listFile = (): string => join(dirname(configPath(process.env)), 'projects.json');
+export const listed = (): string[] =>
+  existsSync(listFile()) ? (JSON.parse(readFileSync(listFile(), 'utf8')) as string[]) : [];
+const nameOf = (top: string): string | undefined => {
+  const origin = tryGit(top, 'config', '--get', 'remote.origin.url');
+  return origin ? remoteRepo(origin)?.toLowerCase() : undefined;
+};
+const isListed = (top: string): boolean => {
+  const name = nameOf(top);
+  return Boolean(name && listed().includes(name));
+};
+
+export function list(top: string, keep: boolean): void {
+  const name = nameOf(top);
+  if (!name) return;
+  const rest = listed().filter((n) => n !== name);
+  mkdirSync(dirname(listFile()), { recursive: true });
+  writeFileSync(listFile(), `${JSON.stringify(keep ? [...rest, name].sort() : rest, null, 2)}\n`);
 }

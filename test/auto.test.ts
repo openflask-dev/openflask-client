@@ -4,7 +4,20 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { hasHooks, keepForPerson, onHook, writeHooks, waitForSubagents, type HookInput } from '../src/auto';
+import {
+  hasHooks,
+  installUser,
+  isOn,
+  keepForPerson,
+  list,
+  onHook,
+  removeUser,
+  turn,
+  userFile,
+  writeProject,
+  waitForSubagents,
+  type HookInput,
+} from '../src/auto';
 import { news, status } from '../src/overview';
 import { heardFrom, question } from '../src/together';
 import { done, next, readRun, startRun, type LocalRun } from '../src/run';
@@ -67,6 +80,11 @@ const standards = {
     },
   ],
 } as unknown as Standards;
+
+// The person's own settings and list of projects are not touched by the tests.
+const home = mkdtempSync(join(tmpdir(), 'flask-home-'));
+process.env.CLAUDE_CONFIG_DIR = home;
+process.env.OPENFLASK_CONFIG = join(home, 'config.json');
 
 function clone() {
   const top = mkdtempSync(join(tmpdir(), 'auto-'));
@@ -292,36 +310,52 @@ test('in a run only its subagents edit, and no one a protected file', () => {
   assert.equal(edit('.flask-run/make/1/output.md'), undefined);
 });
 
-test('the hooks go beside what the settings hold, and are not added twice', () => {
+type Written = {
+  model?: string;
+  env?: Record<string, string>;
+  statusLine?: { command: string };
+  permissions?: { allow?: string[] };
+  hooks?: Record<string, unknown[]>;
+};
+const written = (path: string): Written => JSON.parse(readFileSync(path, 'utf8')) as Written;
+
+test('the hooks are the person’s own, a project keeps only its part, and nothing is added twice', () => {
   const c = clone();
-  assert.equal(hasHooks(c.top), false);
+  const local = join(c.top, '.claude', 'settings.local.json');
   const mine = { type: 'command', command: 'mine' };
-  c.write(
-    '.claude/settings.local.json',
-    JSON.stringify({ model: 'x', permissions: { allow: ['Read(a)'] }, hooks: { SessionStart: [{ hooks: [mine] }] } }),
-  );
+  writeFileSync(userFile(), JSON.stringify({ model: 'x', hooks: { SessionStart: [{ hooks: [mine] }] } }));
+  c.write('.claude/settings.local.json', JSON.stringify({ permissions: { allow: ['Read(a)'] } }));
   assert.equal(hasHooks(c.top), false);
-  writeHooks(c.top, '/client/dist/flask.js');
-  writeHooks(c.top, '/client/dist/flask.js');
-  const file = JSON.parse(readFileSync(join(c.top, '.claude', 'settings.local.json'), 'utf8')) as {
-    model: string;
-    permissions: { allow: string[] };
-    hooks: Record<string, unknown[]>;
-  };
-  assert.equal(file.model, 'x');
-  const all = file as unknown as { env: Record<string, string>; statusLine: { command: string } };
-  assert.equal(all.env.CLAUDE_CODE_FORK_SUBAGENT, '0');
-  assert.match(all.statusLine.command, /flask\.js" statusline$/);
-  assert.equal(file.hooks.SessionStart.length, 2);
-  assert.equal(file.hooks.PreToolUse.length, 1);
-  assert.equal(file.permissions.allow.filter((a) => a === 'Bash(flask run:*)').length, 1);
-  assert.ok(file.permissions.allow.includes('Read(a)'));
-  assert.ok(!file.permissions.allow.some((a) => a.includes('publish')));
+  for (let i = 0; i < 2; i++) {
+    installUser('/client/dist/flask.js');
+    writeProject(c.top, '/client/dist/flask.js');
+  }
+  const user = written(userFile());
+  assert.equal(user.model, 'x');
+  assert.equal(user.env, undefined);
+  assert.equal(user.hooks!.SessionStart.length, 2);
+  assert.equal(user.hooks!.PreToolUse.length, 1);
+  assert.equal(user.permissions!.allow!.filter((a) => a === 'Bash(flask run:*)').length, 1);
+  const project = written(local);
+  assert.equal(project.hooks, undefined);
+  assert.equal(project.env!.CLAUDE_CODE_FORK_SUBAGENT, '0');
+  assert.match(project.statusLine!.command, /flask\.js" statusline$/);
+  assert.deepEqual(project.permissions!.allow, ['Read(a)', 'Read(.flask-run/**)', 'Edit(.flask-run/**)']);
   assert.equal(hasHooks(c.top), true);
-  const env = () =>
-    (JSON.parse(readFileSync(join(c.top, '.claude', 'settings.local.json'), 'utf8')) as { env: object }).env;
   waitForSubagents(c.top, false);
-  assert.deepEqual(env(), {});
-  waitForSubagents(c.top, true);
-  assert.deepEqual(env(), { CLAUDE_CODE_FORK_SUBAGENT: '0' });
+  assert.equal(written(local).env, undefined);
+  removeUser();
+  assert.deepEqual(written(userFile()).hooks!.SessionStart.length, 1);
+  assert.equal(hasHooks(c.top), false);
+});
+
+test('a project set up is on in every clone of its repository, unless a clone says not', () => {
+  const c = clone();
+  c.git('remote', 'set-url', 'origin', 'git@github.com:Acme/Listed.git');
+  assert.equal(isOn(c.top), false);
+  list(c.top, true);
+  assert.equal(isOn(c.top), true);
+  turn(c.top, false);
+  assert.equal(isOn(c.top), false);
+  list(c.top, false);
 });

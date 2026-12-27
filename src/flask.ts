@@ -46,6 +46,8 @@ const USAGE = `usage:
                                     connect your coding agents (opencode, claude, codex, cursor)
   flask init                        turn OpenFlask on in the clone you are in: from then on Claude Code does
                                     every change there as a run on this machine, without being asked
+  flask init --list | --remove      the projects set up, or take this one out
+  flask uninstall                   take OpenFlask's hooks out of Claude Code
   flask off | on                    pause it in this clone, and turn it on again
   flask cap [quality|reasoning <low|medium|high|very-high>]
                                     never run a phase here above this, whatever is asked (off unless set)
