@@ -17,7 +17,7 @@ import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish, waits } from './publish';
-import { news } from './overview';
+import { news, route } from './overview';
 import { isOn, keepForPerson } from './auto';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
@@ -194,12 +194,19 @@ function showStep(step: Step): LocalRun {
   else if (step.kind !== 'ended' && isOn(top)) {
     // An agent at work leaves out what it is asked to say between two commands, so the hook shows this (auto.ts).
     keepForPerson(top, text);
-    console.log(`${text}\n\n(The person has been shown the above; do not repeat it.)\n\nNext: ${then(step, waiting)}`);
+    console.log(`(The person has been shown the overview.)\nNext: ${then(step, waiting)}`);
   } else
     console.log(
       `Say what is between the marker lines to the person now, word for word: they do not see this output.\n<<<<<<\n${text}\n>>>>>>\n\nThen: ${then(step, waiting)}`,
     );
   return run;
+}
+
+// How a phase's subagent is listed on screen.
+function phaseLabel(step: Step): string {
+  const all = route(step.run);
+  const at = all.indexOf(step.node!);
+  return `OpenFlask ${at < 0 ? '' : `phase ${at + 1} of ${all.length}: `}${step.node!.display.name}`;
 }
 
 // What the agent does after the overview.
@@ -209,7 +216,7 @@ function then(step: Step, waiting: boolean): string {
   const outcomes = (step.node!.outcomes ?? []).join('|');
   if (step.kind === 'merge')
     return `"${step.node!.id}" merges on GitHub, with the person's own access: push ${step.run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}). Then: flask done <${outcomes}> "<what happened>"`;
-  return `start the subagent "${step.subagent}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run, with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
+  return `say in one sentence what this phase will do, then start the subagent "${step.subagent}" with the description "${phaseLabel(step)}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run (describing the command as "OpenFlask: record the result"), with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
 }
 
 // Whether this run is reported: as said with it, else as set.

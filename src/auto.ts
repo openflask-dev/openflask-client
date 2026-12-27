@@ -33,6 +33,7 @@ export function rules(repo: Repository, standards: Standards, run: LocalRun | nu
     [
       '1. Ask first only if you could not say what is wanted. Do not explore, plan or edit yourself: the phases do that.',
       `2. Choose the pipeline by what the request is:\n${choices.map((p) => `   - ${p.id}: ${p.useWhen}`).join('\n')}${more ? `\n   - ${more.id}: a change or addition to what the last run here did (it goes on, on the same branch)` : ''}`,
+      'Before your first command, tell the person in one sentence which pipeline you chose and why.',
       `3. Run \`flask run '<the request>' --pipeline <id>\` in the clone. Give the request in the person's words, and add what a reader who has not seen this conversation needs to know. For an issue: \`flask run --issue <number>\`.`,
       '4. Do what each `flask` command says is next, until the run has ended. OpenFlask shows the person each phase as it starts and ends, so do not tell them that again; at the end, the command gives you the last overview to say.',
       '5. When the run has ended, do not push, merge or open a pull request until the person says so.',
@@ -145,6 +146,8 @@ interface Hook {
 }
 type Hooks = Record<string, Array<{ matcher?: string; hooks?: Hook[] }>>;
 interface Settings {
+  env?: Record<string, string>;
+  statusLine?: { type: string; command: string; refreshInterval?: number };
   hooks?: Hooks;
   permissions?: { allow?: string[] };
 }
@@ -165,8 +168,19 @@ function readSettings(top: string): Settings {
 export const hasHooks = (top: string): boolean =>
   Object.values(readSettings(top).hooks ?? {}).some((groups) => groups.some((g) => g.hooks?.some(isOurs)));
 
+// A phase is waited for: in the background, nobody can tell whether the run is still going. Claude Code reads this when a
+// session starts, and it holds for every subagent of the project, so it is there only while OpenFlask is on.
+const WAIT = { CLAUDE_CODE_FORK_SUBAGENT: '0' };
+
+export function waitForSubagents(top: string, wait: boolean): void {
+  const settings = readSettings(top);
+  const env: Record<string, string> = { ...settings.env, ...WAIT };
+  if (!wait) delete env.CLAUDE_CODE_FORK_SUBAGENT;
+  writeFileSync(settingsFile(top), `${JSON.stringify({ ...settings, env }, null, 2)}\n`);
+}
+
 // Puts the hooks in the project's settings, in place of any it put there before, and leaves the rest of the file alone.
-export function writeHooks(top: string, client: string): string {
+export function writeHooks(top: string, client: string, ownStatusLine = false): string {
   const settings = readSettings(top);
   const hooks: Hooks = {};
   for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
@@ -182,11 +196,18 @@ export function writeHooks(top: string, client: string): string {
       hooks: [{ type: 'command', command: process.execPath, args: [client, 'hook', e.name], timeout: 15 }],
     });
   const allow = [...new Set([...(settings.permissions?.allow ?? []), ...ALLOWED])];
+  const env = { ...settings.env, ...WAIT };
+  // Theirs, where they have one, stays.
+  const ours = !settings.statusLine || settings.statusLine.command.endsWith(' statusline');
+  const statusLine =
+    ours && !ownStatusLine
+      ? { type: 'command', command: `"${process.execPath}" "${client}" statusline`, refreshInterval: 2 }
+      : settings.statusLine;
   const file = settingsFile(top);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    `${JSON.stringify({ ...settings, permissions: { ...settings.permissions, allow }, hooks }, null, 2)}\n`,
+    `${JSON.stringify({ ...settings, env, ...(statusLine ? { statusLine } : {}), permissions: { ...settings.permissions, allow }, hooks }, null, 2)}\n`,
   );
   return file;
 }

@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { hasHooks, keepForPerson, onHook, writeHooks, type HookInput } from '../src/auto';
-import { news } from '../src/overview';
+import { hasHooks, keepForPerson, onHook, writeHooks, waitForSubagents, type HookInput } from '../src/auto';
+import { news, status } from '../src/overview';
 import { waits } from '../src/publish';
 import { done, next, readRun, startRun, type LocalRun } from '../src/run';
 import type { PipelineNode, Standards } from '../src/standards';
@@ -119,21 +119,23 @@ test('a run is told in the same shape: its phases, each as it starts and ends, a
   assert.match(first, /^### OpenFlask · The usual\n/);
   assert.match(first, /\*\*Task:\*\* Add a page {2}\n/);
   assert.match(first, /\*\*Phases:\*\* 1\. Make → 2\. Checks → 3\. Look/);
-  assert.match(first, /▶ \*\*Phase 1: Make started\.\*\* Writes it\.$/);
+  assert.match(first, /▶ \*\*Phase 1 of 3: Make started\.\*\* Writes it\.$/);
 
+  assert.match(status(c.run()), /^OpenFlask · The usual · Phase 1 of 3: Make · \d+s\n▶ Make {3}○ Checks {3}○ Look$/);
   c.write('src.js', 'two\n');
   const second = c.phase('make', 1, 'done', 'Added the page.');
   assert.ok(!second.includes('### OpenFlask'), 'the opening is told once');
-  assert.match(second, /^✔ \*\*Phase 1: Make finished: done\*\* \(\d+s\)\n\nAdded the page\./);
+  assert.match(second, /^✔ \*\*Phase 1 of 3: Make finished: done\*\* \(\d+s\)\n\nAdded the page\./);
   assert.match(second, /\*\*Changed so far:\*\* `src\.js` \(\+1 −1\)/);
-  assert.match(second, /✔ \*\*Phase 2: Checks passed\*\* \(\d+s\): protected files, `sh check\.sh`/);
-  assert.match(second, /▶ \*\*Phase 3: Look started\.\*\*$/);
+  assert.match(second, /✔ \*\*Phase 2 of 3: Checks passed\*\* \(\d+s\): protected files, `sh check\.sh`/);
+  assert.match(second, /▶ \*\*Phase 3 of 3: Look started\.\*\*$/);
 
   const third = c.phase('look', 1, 'approve', 'Nothing to fix.');
-  assert.match(third, /^✔ \*\*Phase 3: Look finished: approve\*\*/);
+  assert.match(third, /^✔ \*\*Phase 3 of 3: Look finished: approve\*\*/);
   assert.match(third, /### OpenFlask · finished: ready\n\nFit to merge\./);
   assert.match(third, /Nothing is pushed yet\. \*\*Should I open the pull request\?\*\*$/);
   assert.equal(c.run().published, undefined);
+  assert.match(status(c.run()), /done: ready · nothing pushed yet\n✔ Make {3}✔ Checks {3}✔ Look$/);
 });
 
 test('a phase that sends the work back says why, and the next round is counted', () => {
@@ -141,14 +143,14 @@ test('a phase that sends the work back says why, and the next round is counted',
   c.start('Add a page');
   c.write('src.js', 'BROKEN\n');
   const failed = c.phase('make', 1, 'done', 'Added it.');
-  assert.match(failed, /✖ \*\*Phase 2: Checks: fail\*\*[\s\S]*not ok 1 the sum is right/);
-  assert.match(failed, /▶ \*\*Phase 1: Make \(round 2\) started\.\*\*/);
+  assert.match(failed, /✖ \*\*Phase 2 of 3: Checks: fail\*\*[\s\S]*not ok 1 the sum is right/);
+  assert.match(failed, /▶ \*\*Phase 1 of 3: Make \(round 2\) started\.\*\*/);
   c.write('src.js', 'fine\n');
   c.phase('make', 2, 'done', 'Mended it.');
   const back = c.phase('look', 1, 'changes', 'One thing.', [
     { severity: 'high', file: 'src.js', line: 3, title: 'wrong sum' },
   ]);
-  assert.match(back, /✖ \*\*Phase 3: Look finished: changes\*\*/);
+  assert.match(back, /✖ \*\*Phase 3 of 3: Look finished: changes\*\*/);
   assert.match(back, /- \*\*high:\*\* wrong sum \(`src\.js:3`\)/);
   assert.match(back, /Make \(round 3\) started/);
 });
@@ -201,9 +203,9 @@ test('a session is told which pipelines there are, and of a run under way', () =
 test('what a command has for the person is shown once, right after it', () => {
   const c = clone();
   assert.equal(c.hook('after-command'), null);
-  keepForPerson(c.top, '### OpenFlask · X\n\n▶ **Phase 1: Make started.** Writes `it`.');
+  keepForPerson(c.top, '### OpenFlask · X\n\n▶ **Phase 1 of 3: Make started.** Writes `it`.');
   assert.deepEqual(c.hook('after-command'), {
-    systemMessage: '\nOpenFlask · X\n\n▶ Phase 1: Make started. Writes it.\n',
+    systemMessage: '\nOpenFlask · X\n\n▶ Phase 1 of 3: Make started. Writes it.\n',
   });
   assert.equal(c.hook('after-command'), null);
 });
@@ -240,10 +242,19 @@ test('the hooks go beside what the settings hold, and are not added twice', () =
     hooks: Record<string, unknown[]>;
   };
   assert.equal(file.model, 'x');
+  const all = file as unknown as { env: Record<string, string>; statusLine: { command: string } };
+  assert.equal(all.env.CLAUDE_CODE_FORK_SUBAGENT, '0');
+  assert.match(all.statusLine.command, /flask\.js" statusline$/);
   assert.equal(file.hooks.SessionStart.length, 2);
   assert.equal(file.hooks.PreToolUse.length, 1);
   assert.equal(file.permissions.allow.filter((a) => a === 'Bash(flask run:*)').length, 1);
   assert.ok(file.permissions.allow.includes('Read(a)'));
   assert.ok(!file.permissions.allow.some((a) => a.includes('publish')));
   assert.equal(hasHooks(c.top), true);
+  const env = () =>
+    (JSON.parse(readFileSync(join(c.top, '.claude', 'settings.local.json'), 'utf8')) as { env: object }).env;
+  waitForSubagents(c.top, false);
+  assert.deepEqual(env(), {});
+  waitForSubagents(c.top, true);
+  assert.deepEqual(env(), { CLAUDE_CODE_FORK_SUBAGENT: '0' });
 });

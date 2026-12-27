@@ -1,10 +1,12 @@
 // The commands that turn OpenFlask on in a clone, and the one its hooks call (auto.ts has what they do).
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { status } from './overview';
 import type { RestApi } from './api';
 import { capCommand } from './models';
-import { hasHooks, isOn, onHook, turn, writeHooks, type HookInput } from './auto';
-import { cloneTop, excludeHere, ignoreContext, repositoryOf } from './run';
+import { hasHooks, isOn, onHook, turn, writeHooks, waitForSubagents, type HookInput } from './auto';
+import { readRun, cloneTop, excludeHere, ignoreContext, repositoryOf } from './run';
 import { cachedStandards, loadStandards } from './standards';
 import { installSubagents } from './subagents';
 
@@ -14,7 +16,12 @@ async function init(api: RestApi, url: string): Promise<void> {
   const repo = repositoryOf(top, standards);
   ignoreContext(top);
   excludeHere(top, '.claude/settings.local.json');
-  const file = writeHooks(top, resolve(__dirname, 'flask.js'));
+  // A status line of their own, for all projects or for this one, is not replaced.
+  const own = [
+    join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'settings.json'),
+    join(top, '.claude', 'settings.json'),
+  ].some((path) => existsSync(path) && /"statusLine"/.test(readFileSync(path, 'utf8')));
+  const file = writeHooks(top, resolve(__dirname, 'flask.js'), own);
   installSubagents('claude', standards);
   turn(top, true);
   console.log(`OpenFlask is on in this clone (${repo.id}), for Claude Code sessions you start from now on.
@@ -33,7 +40,8 @@ function turnHere(on: boolean): void {
   const top = cloneTop(process.cwd());
   if (on && !hasHooks(top)) throw new Error('not set up in this clone yet: run "flask init"');
   turn(top, on);
-  console.log(`OpenFlask is ${on ? 'on' : 'off'} in this clone.`);
+  if (hasHooks(top)) waitForSubagents(top, on);
+  console.log(`OpenFlask is ${on ? 'on' : 'off'} in this clone, for Claude Code sessions you start from now on.`);
 }
 
 function cap(args: string[], url: string): void {
@@ -68,10 +76,22 @@ async function answerHook(event: string, api: RestApi, url: string): Promise<voi
   }
 }
 
+// Claude Code runs this every few seconds. It only reads, and says nothing when there is nothing to say.
+function statusLine(): void {
+  try {
+    const top = cloneTop(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    const run = isOn(top) ? readRun(top) : null;
+    console.log(run ? status(run) : isOn(top) ? 'OpenFlask is on' : '');
+  } catch {
+    console.log('');
+  }
+}
+
 // Whether it was one of these commands, now done.
 export async function projectCommand(command: string, args: string[], api: RestApi, url: string): Promise<boolean> {
   if (command === 'init') await init(api, url);
   else if (command === 'cap') cap(args, url);
+  else if (command === 'statusline') statusLine();
   else if (command === 'on' || command === 'off') turnHere(command === 'on');
   else if (command === 'hook') await answerHook(args[0] ?? '', api, url);
   else return false;

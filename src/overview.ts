@@ -34,8 +34,31 @@ const cut = (text: string, length: number): string =>
   text.length > length ? `${text.slice(0, length).trimEnd()}…` : text;
 
 function named(run: LocalRun, node: PipelineNode, visit: number): string {
-  const at = route(run).indexOf(node);
-  return `${at < 0 ? '' : `Phase ${at + 1}: `}${node.display.name}${visit > 1 ? ` (round ${visit})` : ''}`;
+  const all = route(run);
+  const at = all.indexOf(node);
+  return `${at < 0 ? '' : `Phase ${at + 1} of ${all.length}: `}${node.display.name}${visit > 1 ? ` (round ${visit})` : ''}`;
+}
+
+// Where the run is, in one line: what is done, what is at work, what is still to come.
+function progress(run: LocalRun): string {
+  return route(run)
+    .map((n) => {
+      const last = run.history.filter((h) => h.node === n.id).at(-1);
+      const mark = n.id === run.node ? '▶' : last?.outcome === (n.outcomes?.[0] ?? 'pass') ? '✔' : '○';
+      return `${mark} ${n.display.name}`;
+    })
+    .join('   ');
+}
+
+// What stays on screen under the prompt all through a run, and after it.
+export function status(run: LocalRun, now = Date.now()): string {
+  const node = run.spec.nodes.find((n) => n.id === run.node);
+  if (!node) {
+    const waiting = run.hold && !run.published && run.outcome !== 'stopped';
+    return `OpenFlask · ${run.pipelineName} · done: ${run.outcome}${waiting ? ' · nothing pushed yet' : ''}\n${progress(run)}`;
+  }
+  const since = run.history.at(-1)?.at ?? run.startedAt;
+  return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${lasted(now - since)}\n${progress(run)}`;
 }
 
 export function opening(run: LocalRun): string {
@@ -52,7 +75,7 @@ export function opening(run: LocalRun): string {
 }
 
 export function starting(run: LocalRun, node: PipelineNode, visit: number): string {
-  return `▶ **${named(run, node, visit)} started.** ${node.display.description ?? ''}`.trimEnd();
+  return `${progress(run)}\n\n▶ **${named(run, node, visit)} started.** ${node.display.description ?? ''}`.trimEnd();
 }
 
 function filesChanged(top: string, run: LocalRun): string {

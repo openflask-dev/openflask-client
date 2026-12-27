@@ -118,7 +118,9 @@ Should I open the pull request?
 
 - **The pipeline fits the request**: a bug report is reproduced before it is fixed, and a plan builds nothing.
 - **Each phase is a subagent** with a fresh context, given its instructions and what the earlier phases made.
-- **You see each phase** as it starts and ends.
+- **You see each phase** as it starts and ends, and a status line under the prompt says which one is at work. `flask init`
+  sets it only where you have no status line of your own. It also makes Claude wait for each phase; Claude Code can only do
+  that for every subagent in the project, until you `flask off` (Ctrl+B still sends one to the background).
 - **Nothing is pushed** until you say so (`flask publish`).
 
 A question is just answered. A change takes longer and uses more of your model than without OpenFlask. Claude Code asks you
