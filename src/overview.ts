@@ -59,12 +59,14 @@ export function status(run: LocalRun, now = Date.now()): string {
   }
   const since = run.history.at(-1)?.at ?? run.startedAt;
   const state = run.together?.asked ? 'your turn' : lasted(now - since);
-  return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${state}\n${progress(run)}`;
+  return `OpenFlask${run.step ? ` · stream step ${run.step}` : ''} · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${state}\n${progress(run)}`;
 }
 
 // Every comment of a run is this one line, so that it can be found again in a long conversation.
 const tag = (run: LocalRun, ...rest: string[]): string =>
-  ['◆ OpenFlask', `Pipeline: ${run.pipelineName}`, ...rest].join(' | ');
+  ['◆ OpenFlask', ...(run.step ? [`Stream step ${run.step}`] : []), `Pipeline: ${run.pipelineName}`, ...rest].join(
+    ' | ',
+  );
 
 export function headline(run: LocalRun, node: PipelineNode, visit: number, state: string): string {
   const all = route(run);

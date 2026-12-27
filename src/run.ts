@@ -62,6 +62,8 @@ export interface LocalRun {
   outcome?: string;
   // The terminal step it ended at.
   endedAt?: string;
+  // Where a work stream's run stands in it, as "1/2".
+  step?: string;
   // What the person decided while taking part, for the phases that judge the work.
   agreed?: string[];
   // Where a step the person takes part in stands.
@@ -206,6 +208,7 @@ export interface StartOptions {
   issue?: string;
   closes?: string;
   report: boolean;
+  step?: string;
 }
 
 // The repository this clone is, among those the standards know.
@@ -350,6 +353,7 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
     history: [],
     ...(opts.issue ? { issue: opts.issue } : {}),
     ...(opts.closes ? { closes: opts.closes } : {}),
+    ...(opts.step ? { step: opts.step } : {}),
     report: opts.report,
     startedAt: Date.now(),
   };

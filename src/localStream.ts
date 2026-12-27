@@ -269,6 +269,7 @@ export async function advance(
     issue: next.id,
     closes: next.closes,
     report: stream.report,
+    step: `${stream.done.length + 1}/${stream.done.length + left.length}`,
   });
   stream.current = { issueId: next.id, jobId: run.id };
   stream.state = 'running';

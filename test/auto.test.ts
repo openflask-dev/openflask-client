@@ -190,6 +190,14 @@ test('more on the last run goes on with its branch, and keeps the first request'
   assert.equal(readFileSync(join(c.top, '.flask-run', 'previous', 'original-task.md'), 'utf8'), 'Add a page\n');
 });
 
+test('a step of a work stream says which one it is in every comment', () => {
+  const c = clone();
+  startRun(standards, { directory: c.top, task: 'Add a page', pipeline: 'usual', report: false, step: '1/2' });
+  const first = news(c.top, next(c.top, standards));
+  assert.match(first, /◆ OpenFlask \| Stream step 1\/2 \| Pipeline: The usual \| Phase 1\/3: Make \| STARTED$/);
+  assert.match(status(c.run()), /^OpenFlask · stream step 1\/2 · The usual/);
+});
+
 test('a follow-up after the work was merged starts a new branch from the base', () => {
   const c = clone();
   c.start('Add a page');
