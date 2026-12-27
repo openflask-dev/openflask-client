@@ -58,7 +58,8 @@ export function status(run: LocalRun, now = Date.now()): string {
     return `OpenFlask · ${run.pipelineName} · done: ${run.outcome}${pr}\n${progress(run)}`;
   }
   const since = run.history.at(-1)?.at ?? run.startedAt;
-  return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${lasted(now - since)}\n${progress(run)}`;
+  const state = run.together?.asked ? 'your turn' : lasted(now - since);
+  return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${state}\n${progress(run)}`;
 }
 
 // Every comment of a run is this one line, so that it can be found again in a long conversation.
@@ -70,6 +71,12 @@ export function headline(run: LocalRun, node: PipelineNode, visit: number, state
   const at = all.indexOf(node);
   const phase = `${at < 0 ? 'Phase' : `Phase ${at + 1}/${all.length}`}: ${node.display.name}`;
   return tag(run, visit > 1 ? `${phase} (round ${visit})` : phase, state);
+}
+
+// What the line says is beginning: in a step the person takes part in, which round of it.
+export function roundOf(run: LocalRun, node: PipelineNode): string {
+  if (run.together?.node !== node.id) return 'STARTED';
+  return run.together.stage === 'propose' ? 'PROPOSING' : 'BUILDING';
 }
 
 export function opening(run: LocalRun): string {
@@ -84,7 +91,7 @@ export function opening(run: LocalRun): string {
 }
 
 export function starting(run: LocalRun, node: PipelineNode, visit: number): string {
-  return `${progress(run)}\n\n${headline(run, node, visit, 'STARTED')}`;
+  return `${progress(run)}\n\n${headline(run, node, visit, roundOf(run, node))}`;
 }
 
 function filesChanged(top: string, run: LocalRun): string {

@@ -17,8 +17,9 @@ import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
-import { headline, news, route } from './overview';
-import { isOn, keepForPerson } from './auto';
+import { headline, news, roundOf, route } from './overview';
+import { hearsPerson, isOn, keepForPerson } from './auto';
+import { heardFrom, question, withPerson } from './together';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
 import {
@@ -29,6 +30,7 @@ import {
   startRun,
   saveRunFile,
   stopRun,
+  personStep,
   type LocalRun,
   type Step,
 } from './run';
@@ -90,6 +92,8 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
                                     stream step as you have put it right
   flask done <outcome> ["<summary>"] [--commit "<message>"]
                                     the step in hand is finished
+  flask ask | approve ["<adjustment>"] | revise "<what to change>"
+                                    in a phase you take part in: the agent shows you, and goes on by your answer
   flask run --stop                  end the run here, keeping the branch
   flask finish <project> "<what is left>"
                                     in a run here: OpenFlask carries it on at its step
@@ -218,14 +222,55 @@ function phaseLabel(step: Step): string {
 function then(step: Step): string {
   if (step.kind === 'ended') return 'stop there.';
   const outcomes = (step.node!.outcomes ?? []).join('|');
+  const theirs = withPerson(step.node)
+    ? ' When it has ended, run flask ask (the person takes part in this phase: do not go on without them).'
+    : '';
   if (step.kind === 'merge')
     return `"${step.node!.id}" merges on GitHub, with the person's own access: push ${step.run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}). Then: flask done <${outcomes}> "<what happened>"`;
-  return `say exactly this line, with nothing added to it: "${headline(step.run, step.node!, step.visit ?? 1, 'STARTED')}". Then start the subagent "${step.subagent}" with the description "${phaseLabel(step)}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run (describing the command as "OpenFlask: record the result"), with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
+  return `say exactly this line, with nothing added to it: "${headline(step.run, step.node!, step.visit ?? 1, roundOf(step.run, step.node!))}". Then start the subagent "${step.subagent}" with the description "${phaseLabel(step)}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) ${theirs || `When it has ended, do not check its work yourself, the next phases do; run (describing the command as "OpenFlask: record the result"), with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`}`;
 }
 
 // Whether this run is reported: as said with it, else as set.
 const reports = (args: string[], usually: boolean): boolean =>
   args.includes('--report') || (!args.includes('--no-report') && usually);
+
+// The person's part of a phase: showing them, and going on by what they said.
+async function togetherCommand(command: string, args: string[], api: RestApi): Promise<boolean> {
+  if (command !== 'ask' && command !== 'approve' && command !== 'revise') return false;
+  const top = cloneTop(process.cwd());
+  const { run, node, visit, state, dir } = personStep(top);
+  const standards = cachedStandards(loadConfig().url)?.standards;
+  if (!standards) throw new Error('no standards on this machine: run "flask standards refresh"');
+  if (command === 'ask') {
+    const text = `${question(top, state, dir)}`;
+    state.asked = Date.now();
+    saveRunFile(top, run);
+    console.log(
+      `Say what is between the marker lines to the person, word for word, as your whole message. Then stop and wait.\n<<<<<<\n${headline(run, node, visit, 'YOUR TURN')}\n\n${text}\n>>>>>>\n\nWhen they answer: if they agree, flask approve${state.stage === 'build' ? " --commit '<what changed, in one line>'" : " (with any small adjustment they made, in quotes: flask approve '<adjustment>')"}; if they want it different, flask revise '<what they said, in their words>'.`,
+    );
+    return true;
+  }
+  // Without the hooks there is nothing to tell their message by.
+  if (hearsPerson(top) && isOn(top)) heardFrom(top, state);
+  const { rest, flags } = options(args, ['commit']);
+  delete state.asked;
+  if (command === 'revise') {
+    const said = rest.join(' ').trim();
+    if (!said) throw new Error("usage: flask revise '<what the person said>'");
+    state.notes.push(said);
+  } else if (state.stage === 'propose') {
+    state.stage = 'build';
+    if (rest.length) state.notes.push(rest.join(' '));
+  } else {
+    saveRunFile(top, run);
+    stepDone(process.cwd(), node.outcomes![0], '', { commit: flags.commit, approved: true });
+    await onward(api, await told(api, nextStep(process.cwd(), standards)));
+    return true;
+  }
+  saveRunFile(top, run);
+  await told(api, nextStep(process.cwd(), standards));
+  return true;
+}
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
@@ -241,6 +286,7 @@ async function main(): Promise<void> {
   };
 
   if (await projectCommand(command ?? '', args, api, config.url)) return;
+  if (await togetherCommand(command ?? '', args, api)) return;
 
   switch (command) {
     case 'login': {

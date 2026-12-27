@@ -114,6 +114,9 @@ From your next session there, every change is an OpenFlask run on your machine, 
 
 - **The pipeline fits the request**: a bug report is reproduced before it is fixed, and a plan builds nothing.
 - **Each phase is a subagent** with a fresh context, given its instructions and what the earlier phases made.
+- **You take part where the pipeline says a person may** (`by: [flask, person]`, the build in the shipped ones). The agent
+  proposes an approach and changes nothing until you agree; after building it asks whether you are happy, and it goes on
+  only when you say so. The other phases run by themselves and judge the result, yours and the agent's alike.
 - **You see each phase** as it starts and ends, and a status line under the prompt says which one is at work. `flask init`
   sets it only where you have no status line of your own. It also makes Claude wait for each phase; Claude Code can only do
   that for every subagent in the project, until you `flask off` (Ctrl+B still sends one to the background).

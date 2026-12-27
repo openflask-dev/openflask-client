@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { hasHooks, keepForPerson, onHook, writeHooks, waitForSubagents, type HookInput } from '../src/auto';
 import { news, status } from '../src/overview';
+import { heardFrom, question } from '../src/together';
 import { done, next, readRun, startRun, type LocalRun } from '../src/run';
 import type { PipelineNode, Standards } from '../src/standards';
 
@@ -201,6 +202,45 @@ test('a follow-up after the work was merged starts a new branch from the base', 
   c.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   c.start('Make it blue', 'again');
   assert.equal(c.run().branch, `${branch}--2`);
+});
+
+test('a step a person may run is proposed, agreed and built with them, and only their word moves it on', () => {
+  const c = clone();
+  const mine = structuredClone(standards);
+  mine.pipelines[0].spec.nodes[0].by = ['flask', 'person'];
+  startRun(mine, { directory: c.top, task: 'Add a page', pipeline: 'usual', report: false });
+  next(c.top, mine);
+  const step = () => readFileSync(join(c.top, '.flask-run', 'STEP.md'), 'utf8');
+  const editing = (agent_id?: string) =>
+    c.hook('before-edit', { tool_input: { file_path: join(c.top, 'src.js') }, ...(agent_id ? { agent_id } : {}) })
+      ?.hookSpecificOutput.permissionDecision;
+  assert.match(step(), /## This round: propose, change nothing/);
+  assert.equal(editing('a1'), 'deny');
+  assert.throws(() => done(c.top, 'done', 'Built.'), /flask approve/);
+
+  c.write('.flask-run/make/1/proposal.md', 'Change src.js.\n');
+  const run = c.run();
+  const state = run.together!;
+  assert.match(question(c.top, state, join(c.top, '.flask-run', 'make', '1')), /Change src\.js\.[\s\S]*agree/);
+  assert.throws(() => heardFrom(c.top, state), /not been asked/);
+  state.asked = Date.now();
+  assert.throws(() => heardFrom(c.top, state), /not answered/);
+  c.hook('prompt');
+  heardFrom(c.top, state);
+
+  state.stage = 'build';
+  state.notes.push('keep it small');
+  writeFileSync(join(c.top, '.flask-run', 'run.json'), JSON.stringify(run));
+  next(c.top, mine);
+  assert.match(step(), /## This round: do what was agreed[\s\S]*Change src\.js\.[\s\S]*- keep it small/);
+  assert.equal(editing('a1'), undefined);
+  assert.equal(editing(), undefined);
+  c.write('src.js', 'two\n');
+  done(c.top, 'done', 'Built.', { approved: true });
+  assert.equal(c.run().together, undefined);
+  // The later phases are told what the person decided.
+  next(c.top, mine);
+  assert.match(step(), /## What the person decided while taking part[\s\S]*- keep it small/);
 });
 
 test('a session is told which pipelines there are, and of a run under way', () => {

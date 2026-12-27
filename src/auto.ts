@@ -3,6 +3,7 @@
 // phases are subagents and whose overview the person sees. A protected file is changed only when the person says so.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { personSaid, withPerson } from './together';
 import { CONTEXT_DIR, git, glob, readRun, repositoryOf, tryGit, type LocalRun } from './run';
 import type { PipelineNode, Standards } from './standards';
 
@@ -38,6 +39,7 @@ export function rules(repo: Repository, standards: Standards, run: LocalRun | nu
       '4. Do what each `flask` command says is next, until the run has ended. OpenFlask shows the person each phase as it starts and ends, so do not tell them that again; at the end, the command gives you the last overview to say.',
       '5. A run that ends well is pushed and its pull request opened by `flask` itself, as on the server. Never merge it unless the person asks.',
     ].join('\n'),
+    'In a phase the person takes part in, they decide: `flask ask` gives you what to show them, and only their answer moves it on, with `flask approve` or `flask revise`. Never run either on your own judgement, and never ask for them by name: just ask whether they are happy.',
     'A parent issue with sub-issues is a work stream: `flask run --stream <number>`. It builds them one after another on a stream branch, with one pull request at the end. Carry on with each step it prints, without asking between them.',
     'Only when the person says to do something without OpenFlask, do it directly. If uncommitted changes stop a run from starting, tell the person and ask what to do with them.',
     "Such a run is here, on this machine. Start a job on OpenFlask's servers only when the person asks for one.",
@@ -80,7 +82,14 @@ export function beforeEdit(top: string, input: HookInput, repo: Repository, stan
         'deny',
         `${file} is a protected file of this project, and a run may not change it. Do not work around this: if the task needs it, say so in your output and end the phase as blocked.`,
       );
-    if (!input.agent_id)
+    const node = run.spec.nodes.find((n) => n.id === run.node);
+    if (withPerson(node) && run.together?.stage === 'propose')
+      return decide(
+        'deny',
+        'This phase is at its proposal: nothing is changed until the person agrees on the direction.',
+      );
+    // In a phase they take part in, the person may have the conversation make a change itself.
+    if (!input.agent_id && !withPerson(node))
       return decide(
         'deny',
         'An OpenFlask run is under way, and its phases are done by subagents, not in this conversation. `flask next` says which one to start; `flask run --stop` ends the run, if the person wants that.',
@@ -117,6 +126,7 @@ export function onHook(event: string, top: string, input: HookInput, standards: 
         additionalContext: rules(repo, standards, readRun(top)),
       },
     };
+  if (event === 'prompt') return (personSaid(top), null);
   if (event === 'after-command') return showPerson(top);
   if (event === 'before-edit') return beforeEdit(top, input, repo, standards);
   throw new Error(`unknown hook "${event}"`);
@@ -126,6 +136,7 @@ export function onHook(event: string, top: string, input: HookInput, standards: 
 
 const EVENTS: Array<{ event: string; name: string; matcher?: string }> = [
   { event: 'SessionStart', name: 'session-start' },
+  { event: 'UserPromptSubmit', name: 'prompt' },
   { event: 'PreToolUse', name: 'before-edit', matcher: 'Edit|Write|MultiEdit|NotebookEdit' },
   { event: 'PostToolUse', name: 'after-command', matcher: 'Bash' },
 ];
@@ -135,6 +146,9 @@ const ALLOWED = [
   'Bash(flask run:*)',
   'Bash(flask next:*)',
   'Bash(flask done:*)',
+  'Bash(flask ask:*)',
+  'Bash(flask approve:*)',
+  'Bash(flask revise:*)',
   `Read(${CONTEXT_DIR}/**)`,
   `Edit(${CONTEXT_DIR}/**)`,
 ];
@@ -181,6 +195,10 @@ export function waitForSubagents(top: string, wait: boolean): void {
 }
 
 // Puts the hooks in the project's settings, in place of any it put there before, and leaves the rest of the file alone.
+// A clone set up by an earlier client has no hook that tells of the person's message until "flask init" is run again.
+export const hearsPerson = (top: string): boolean =>
+  (readSettings(top).hooks?.UserPromptSubmit ?? []).some((g) => g.hooks?.some(isOurs));
+
 export function writeHooks(top: string, client: string, ownStatusLine = false): string {
   const settings = readSettings(top);
   const hooks: Hooks = {};

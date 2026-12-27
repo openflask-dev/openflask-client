@@ -81,6 +81,8 @@ implement something and it is not clear which, ask once: "Here with me, or on Op
    - A merge step: the user merges on GitHub with their own access; then record what happened.
 3. When the step is done, `flask done <outcome> --commit "<what changed>"`, with the outcome the subagent gave.
    It commits what the step changed, runs the checks the pipeline asks for and says what is next.
+   In a phase the user takes part in, `flask` says to run `flask ask` instead: show them what it gives, wait, and run
+   `flask approve` or `flask revise` only on what they answered.
 4. Repeat until it says the run ended. A run that ends well is pushed and its pull request opened by `flask`, as
    on the server; tell the user what the last overview says.
 

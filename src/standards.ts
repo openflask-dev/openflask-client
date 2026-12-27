@@ -11,6 +11,8 @@ export interface PipelineNode {
   id: string;
   type: 'agent' | 'gate' | 'merge' | 'terminal';
   agent?: string;
+  // Who may run the step: "person" among them means a person takes part in it here.
+  by?: string[];
   session?: 'continue' | 'fresh';
   outcomes?: string[];
   commit?: boolean;
