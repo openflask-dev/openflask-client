@@ -540,7 +540,7 @@ function stepNotes(top: string, run: LocalRun, node: PipelineNode, visit: number
               ...(node.commit && !run.readOnly
                 ? [
                     'Change files with your editing tools, not with shell commands.',
-                    '3. Leave your changes in the working tree, or commit them: OpenFlask commits what is left when the step ends.',
+                    '3. Leave your changes in the working tree and do not commit: OpenFlask commits them when the step ends.',
                   ]
                 : ['3. Change no files of the repository.']),
               `4. Your last message is only the outcome, on a line of its own: one of ${(node.outcomes ?? []).map((o) => `\`${o}\``).join(', ')}. The person reads your \`output.md\`, so write it for them, without a heading: two to six plain sentences or bullets on what you did or found and what they should know.`,
@@ -612,6 +612,10 @@ export function next(directory: string, standards: Standards): Step {
 }
 
 // Records how the step in hand ended: what it produced, its commit, and where the run goes from it.
+// As the server signs its commits: the person is the author, OpenFlask the co-author. No account can own an address on
+// this reserved domain.
+const CO_AUTHOR = 'Co-authored-by: flask <flask@example.invalid>';
+
 export function done(
   directory: string,
   outcome: string,
@@ -665,7 +669,7 @@ export function done(
       );
     // The context folder is ignored in this clone, so it is never added.
     git(top, 'add', '-A');
-    git(top, 'commit', '-q', '-m', (opts.commit ?? summary).trim().split('\n')[0].slice(0, 120));
+    git(top, 'commit', '-q', '-m', (opts.commit ?? summary).trim().split('\n')[0].slice(0, 120), '-m', CO_AUTHOR);
     committed = true;
   }
   writeFileSync(
