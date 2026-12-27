@@ -123,20 +123,20 @@ test('a run is told in the same shape: its phases, each as it starts and ends, a
   assert.match(first, /^### OpenFlask · The usual\n/);
   assert.match(first, /\*\*Task:\*\* Add a page {2}\n/);
   assert.match(first, /\*\*Phases:\*\* 1\. Make → 2\. Checks → 3\. Look/);
-  assert.match(first, /▶ \*\*Phase 1 of 3: Make started\.\*\* Writes it\.$/);
+  assert.match(first, /◆ OpenFlask \| Task: Add a page \| Pipeline: The usual \| Phase 1\/3: Make \| STARTED$/);
 
   assert.match(status(c.run()), /^OpenFlask · The usual · Phase 1 of 3: Make · \d+s\n▶ Make {3}○ Checks {3}○ Look$/);
   c.write('src.js', 'two\n');
   const second = c.phase('make', 1, 'done', 'Added the page.');
   assert.ok(!second.includes('### OpenFlask'), 'the opening is told once');
-  assert.match(second, /^✔ \*\*Phase 1 of 3: Make finished: done\*\* \(\d+s\)\n\nAdded the page\./);
+  assert.match(second, /^◆ .* \| Phase 1\/3: Make \| FINISHED: done \(\d+s\)\n\nAdded the page\./);
   assert.match(second, /\*\*Changed so far:\*\* `src\.js` \(\+1 −1\)/);
-  assert.match(second, /✔ \*\*Phase 2 of 3: Checks passed\*\* \(\d+s\): protected files, `sh check\.sh`/);
-  assert.match(second, /▶ \*\*Phase 3 of 3: Look started\.\*\*$/);
+  assert.match(second, /Phase 2\/3: Checks \| PASSED \(\d+s\)\nChecked: protected files, `sh check\.sh`/);
+  assert.match(second, /Phase 3\/3: Look \| STARTED$/);
 
   const third = c.phase('look', 1, 'approve', 'Nothing to fix.');
-  assert.match(third, /^✔ \*\*Phase 3 of 3: Look finished: approve\*\*/);
-  assert.match(third, /### OpenFlask · finished: ready\n\nFit to merge\./);
+  assert.match(third, /^◆ .* \| Phase 3\/3: Look \| FINISHED: approve/);
+  assert.match(third, /\| Pipeline: The usual \| DONE: ready\n\nFit to merge\./);
   c.publish('https://github.com/acme/web/pull/7');
   assert.match(c.show(), /\*\*Pull request:\*\* https:\/\/github\.com\/acme\/web\/pull\/7$/);
   assert.match(status(c.run()), /done: ready · https:\S+pull\/7\n✔ Make {3}✔ Checks {3}✔ Look$/);
@@ -147,23 +147,23 @@ test('a phase that sends the work back says why, and the next round is counted',
   c.start('Add a page');
   c.write('src.js', 'BROKEN\n');
   const failed = c.phase('make', 1, 'done', 'Added it.');
-  assert.match(failed, /✖ \*\*Phase 2 of 3: Checks: fail\*\*[\s\S]*not ok 1 the sum is right/);
-  assert.match(failed, /▶ \*\*Phase 1 of 3: Make \(round 2\) started\.\*\*/);
+  assert.match(failed, /Phase 2\/3: Checks \| FAILED: fail[\s\S]*not ok 1 the sum is right/);
+  assert.match(failed, /Phase 1\/3: Make \(round 2\) \| STARTED/);
   c.write('src.js', 'fine\n');
   c.phase('make', 2, 'done', 'Mended it.');
   const back = c.phase('look', 1, 'changes', 'One thing.', [
     { severity: 'high', file: 'src.js', line: 3, title: 'wrong sum' },
   ]);
-  assert.match(back, /✖ \*\*Phase 3 of 3: Look finished: changes\*\*/);
+  assert.match(back, /Phase 3\/3: Look \| FINISHED: changes/);
   assert.match(back, /- \*\*high:\*\* wrong sum \(`src\.js:3`\)/);
-  assert.match(back, /Make \(round 3\) started/);
+  assert.match(back, /Make \(round 3\) \| STARTED/);
 });
 
 test('a run with nothing to publish does not ask to', () => {
   const c = clone();
   c.start('Add a page');
   const end = c.phase('make', 1, 'blocked', 'It cannot be done.');
-  assert.match(end, /finished: rejected\n\nTurned down\./);
+  assert.match(end, /DONE: rejected\n\nTurned down\./);
   assert.ok(!end.includes('pull request'));
 });
 
@@ -207,7 +207,7 @@ test('a follow-up after the work was merged starts a new branch from the base', 
 test('a session is told which pipelines there are, and of a run under way', () => {
   const c = clone();
   const before = c.hook('session-start')!.hookSpecificOutput.additionalContext;
-  assert.match(before, /- usual: an ordinary task/);
+  assert.match(before, /- usual \("The usual"\): an ordinary task/);
   assert.match(before, /- again: a change or addition to what the last run here did/);
   assert.match(before, /accept\/\*\*/);
   assert.ok(!before.includes('under way'));

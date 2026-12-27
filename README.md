@@ -102,18 +102,14 @@ flask init
 From your next session there, every change is an OpenFlask run on your machine, always in the same shape:
 
 ```text
-OpenFlask · Standard
-Task: Add a 404 page
-Phases: 1. Build → 2. Check code → 3. Review
-
-▶ Phase 1: Build started.
-✔ Phase 1: Build finished: done (1m 8s)
+◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 1/3: Build | STARTED
+◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 1/3: Build | FINISHED: done (1m 8s)
   what was done, and the files changed
-✔ Phase 2: Check code passed: protected files, secrets, `npm test`
-▶ Phase 3: Review started.
+◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 2/3: Check code | PASSED (1s)
+◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | Phase 3/3: Review | STARTED
 ...
-OpenFlask · finished: ready
-Pull request: https://github.com/acme/web-app/pull/42
+◆ OpenFlask | Task: Add a 404 page | Pipeline: Standard | DONE: ready
+  Pull request: https://github.com/acme/web-app/pull/42
 ```
 
 - **The pipeline fits the request**: a bug report is reproduced before it is fixed, and a plan builds nothing.

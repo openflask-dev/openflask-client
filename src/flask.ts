@@ -17,7 +17,7 @@ import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
-import { news, route } from './overview';
+import { headline, news, route } from './overview';
 import { isOn, keepForPerson } from './auto';
 import { issueNamedIn, readIssue } from './issue';
 import { advance, readStream, startStream, stopStream } from './localStream';
@@ -220,7 +220,7 @@ function then(step: Step): string {
   const outcomes = (step.node!.outcomes ?? []).join('|');
   if (step.kind === 'merge')
     return `"${step.node!.id}" merges on GitHub, with the person's own access: push ${step.run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}). Then: flask done <${outcomes}> "<what happened>"`;
-  return `say in one sentence what this phase will do, then start the subagent "${step.subagent}" with the description "${phaseLabel(step)}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run (describing the command as "OpenFlask: record the result"), with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
+  return `say exactly this line, with nothing added to it: "${headline(step.run, step.node!, step.visit ?? 1, 'STARTED')}". Then start the subagent "${step.subagent}" with the description "${phaseLabel(step)}" and wait for it (run_in_background: false, and no isolation: it works in this clone), with only this prompt: "Read ${step.file} and do exactly that step." ${step.fallback ? `(If it cannot start because its model is not available, start "${step.fallback}" instead.) ` : ''}(If your agent has no subagents, do the step yourself with a fresh look at the work.) When it has ended, do not check its work yourself, the next phases do; run (describing the command as "OpenFlask: record the result"), with the outcome it gives: flask done <${outcomes}>${step.node!.commit ? " --commit '<what changed, in one line>'" : ''}`;
 }
 
 // Whether this run is reported: as said with it, else as set.

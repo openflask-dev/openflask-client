@@ -61,6 +61,19 @@ export function status(run: LocalRun, now = Date.now()): string {
   return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${lasted(now - since)}\n${progress(run)}`;
 }
 
+const titled = (run: LocalRun): string => cut(run.task.split('\n')[0], 60);
+
+// Every comment of a run is this one line, so that it can be found again in a long conversation.
+const tag = (run: LocalRun, ...rest: string[]): string =>
+  ['◆ OpenFlask', `Task: ${titled(run)}`, `Pipeline: ${run.pipelineName}`, ...rest].join(' | ');
+
+export function headline(run: LocalRun, node: PipelineNode, visit: number, state: string): string {
+  const all = route(run);
+  const at = all.indexOf(node);
+  const phase = `${at < 0 ? 'Phase' : `Phase ${at + 1}/${all.length}`}: ${node.display.name}`;
+  return tag(run, visit > 1 ? `${phase} (round ${visit})` : phase, state);
+}
+
 export function opening(run: LocalRun): string {
   const task = run.task.split('\n')[0];
   return [
@@ -75,7 +88,7 @@ export function opening(run: LocalRun): string {
 }
 
 export function starting(run: LocalRun, node: PipelineNode, visit: number): string {
-  return `${progress(run)}\n\n▶ **${named(run, node, visit)} started.** ${node.display.description ?? ''}`.trimEnd();
+  return `${progress(run)}\n\n${headline(run, node, visit, 'STARTED')}`;
 }
 
 function filesChanged(top: string, run: LocalRun): string {
@@ -123,18 +136,17 @@ function failure(summary: string): string {
 export function ended(top: string, run: LocalRun, entry: Entry, since: number): string {
   const node = run.spec.nodes.find((n) => n.id === entry.node);
   if (!node) return '';
-  const name = named(run, node, entry.visit);
+  const line = (state: string): string => headline(run, node, entry.visit, state);
   const time = lasted(entry.at - since);
   if (entry.kind === 'gate') {
     const checks = checksOf(run, node);
     return entry.outcome === (node.outcomes?.[0] ?? 'pass')
-      ? `✔ **${name} passed** (${time})${checks ? `: ${checks}` : ''}`
-      : `✖ **${name}: ${entry.outcome}** (${time})\n\n${failure(entry.summary)}`;
+      ? `${line(`PASSED (${time})`)}${checks ? `\nChecked: ${checks}` : ''}`
+      : `${line(`FAILED: ${entry.outcome} (${time})`)}\n\n${failure(entry.summary)}`;
   }
-  const good = entry.outcome === node.outcomes?.[0];
   const found = findings(top, entry);
   return [
-    `${good ? '✔' : '✖'} **${name} finished: ${entry.outcome}** (${time})`,
+    line(`FINISHED: ${entry.outcome} (${time})`),
     cut(entry.summary, 4000),
     ...(found.length ? [found.join('\n')] : []),
     ...(node.commit ? [filesChanged(top, run)] : []),
@@ -160,7 +172,7 @@ export function closing(top: string, run: LocalRun): string {
   const last = run.history.at(-1);
   const rounds = run.history.filter((h) => h.kind === 'agent').length;
   return [
-    `### OpenFlask · ${run.outcome === 'stopped' ? 'stopped' : `finished: ${run.outcome}`}`,
+    tag(run, run.outcome === 'stopped' ? 'STOPPED' : `DONE: ${run.outcome}`),
     [
       // What the pipeline says of publishing is of the server's run; what happened here is said below.
       end?.display.description,
