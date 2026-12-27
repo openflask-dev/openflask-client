@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { hasHooks, keepForPerson, onHook, writeHooks, waitForSubagents, type HookInput } from '../src/auto';
 import { news, status } from '../src/overview';
-import { waits } from '../src/publish';
 import { done, next, readRun, startRun, type LocalRun } from '../src/run';
 import type { PipelineNode, Standards } from '../src/standards';
 
@@ -89,13 +88,13 @@ function clone() {
 
   const show = (): string => {
     const step = next(top, standards);
-    const text = news(top, step, waits(top, step.run, standards));
+    const text = news(top, step);
     step.run.shown = step.run.history.length;
     writeFileSync(join(top, '.flask-run', 'run.json'), JSON.stringify(step.run));
     return text;
   };
   const start = (task: string, pipe = 'usual') => {
-    startRun(standards, { directory: top, task, pipeline: pipe, report: false, hold: true });
+    startRun(standards, { directory: top, task, pipeline: pipe, report: false });
     return show();
   };
   // What a phase's subagent leaves, and the outcome it gave.
@@ -108,7 +107,12 @@ function clone() {
   const run = (): LocalRun => readRun(top)!;
   const hook = (event: string, input: HookInput = {}) =>
     onHook(event, top, input, standards) as { hookSpecificOutput: Record<string, string> } | null;
-  return { top, git, write, start, phase, show, run, hook };
+  const publish = (prUrl: string) =>
+    writeFileSync(
+      join(top, '.flask-run', 'run.json'),
+      JSON.stringify({ ...run(), published: { pushed: true, prUrl } }),
+    );
+  return { top, git, write, start, phase, show, run, hook, publish };
 }
 
 test('a run is told in the same shape: its phases, each as it starts and ends, and the end', () => {
@@ -133,9 +137,9 @@ test('a run is told in the same shape: its phases, each as it starts and ends, a
   const third = c.phase('look', 1, 'approve', 'Nothing to fix.');
   assert.match(third, /^✔ \*\*Phase 3 of 3: Look finished: approve\*\*/);
   assert.match(third, /### OpenFlask · finished: ready\n\nFit to merge\./);
-  assert.match(third, /Nothing is pushed yet\. \*\*Should I open the pull request\?\*\*$/);
-  assert.equal(c.run().published, undefined);
-  assert.match(status(c.run()), /done: ready · nothing pushed yet\n✔ Make {3}✔ Checks {3}✔ Look$/);
+  c.publish('https://github.com/acme/web/pull/7');
+  assert.match(c.show(), /\*\*Pull request:\*\* https:\/\/github\.com\/acme\/web\/pull\/7$/);
+  assert.match(status(c.run()), /done: ready · https:\S+pull\/7\n✔ Make {3}✔ Checks {3}✔ Look$/);
 });
 
 test('a phase that sends the work back says why, and the next round is counted', () => {
@@ -184,6 +188,20 @@ test('more on the last run goes on with its branch, and keeps the first request'
   c.phase('look', 1, 'approve', 'Good.');
   c.start('Make it red', 'again');
   assert.equal(readFileSync(join(c.top, '.flask-run', 'previous', 'original-task.md'), 'utf8'), 'Add a page\n');
+});
+
+test('a follow-up after the work was merged starts a new branch from the base', () => {
+  const c = clone();
+  c.start('Add a page');
+  c.write('src.js', 'two\n');
+  c.phase('make', 1, 'done', 'Added it.');
+  c.phase('look', 1, 'approve', 'Good.');
+  const branch = c.run().branch;
+  // Pushed, and merged into main.
+  c.git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  c.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  c.start('Make it blue', 'again');
+  assert.equal(c.run().branch, `${branch}--2`);
 });
 
 test('a session is told which pipelines there are, and of a run under way', () => {

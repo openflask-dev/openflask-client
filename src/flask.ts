@@ -16,7 +16,7 @@ import { watchJob } from './watch';
 import { cachedStandards, loadStandards } from './standards';
 import { flush, queue } from './outbox';
 import { pull } from './handover';
-import { publish, waits } from './publish';
+import { publish } from './publish';
 import { news, route } from './overview';
 import { isOn, keepForPerson } from './auto';
 import { issueNamedIn, readIssue } from './issue';
@@ -90,7 +90,6 @@ Running a pipeline on this machine (your own agent and model, the company's pipe
                                     stream step as you have put it right
   flask done <outcome> ["<summary>"] [--commit "<message>"]
                                     the step in hand is finished
-  flask publish                     push a finished run that waited for your word, and open its pull request
   flask run --stop                  end the run here, keeping the branch
   flask finish <project> "<what is left>"
                                     in a run here: OpenFlask carries it on at its step
@@ -144,7 +143,7 @@ function latest(): RestApi {
 }
 
 // OpenFlask is told what the run did, when it is reported; while it cannot be reached, that waits here.
-async function reported(api: RestApi, run: LocalRun): Promise<void> {
+async function reported(api: RestApi, run: LocalRun): Promise<LocalRun> {
   // Ended: its branch is pushed and its pull request opened, as the way it ended says.
   if (!run.node && !run.published && run.outcome) {
     const done = await publish(api, process.cwd(), cachedStandards(loadConfig().url)?.standards ?? null);
@@ -160,12 +159,21 @@ async function reported(api: RestApi, run: LocalRun): Promise<void> {
     }
   }
   queue(run);
-  if (!run.report) return;
+  if (!run.report) return run;
   const r = await flush(api);
   if (r.error)
     console.error(
       `(OpenFlask could not be told yet: ${r.error}. It is kept on this machine and sent with your next flask run, next or done.)`,
     );
+  return run;
+}
+
+// A step is reported and shown. A run that ended is published first, so that what is shown says what became of it.
+async function told(api: RestApi, step: Step): Promise<LocalRun> {
+  if (step.kind === 'ended') return showStep({ ...step, run: await reported(api, step.run) });
+  const run = showStep(step);
+  await reported(api, run);
+  return run;
 }
 
 // A run that was a stream's step has ended: the stream moves on, to its next sub-issue or its end.
@@ -175,9 +183,7 @@ async function onward(api: RestApi, run: LocalRun, accept = false): Promise<void
   const standards = cachedStandards(loadConfig().url)?.standards;
   if (!standards) throw new Error('no standards on this machine: run "flask standards refresh"');
   if (await advance(api, standards, process.cwd(), console.log, accept)) {
-    const step = showStep(nextStep(process.cwd(), standards));
-    await reported(api, step);
-    await onward(api, step);
+    await onward(api, await told(api, nextStep(process.cwd(), standards)));
   }
 }
 
@@ -186,18 +192,17 @@ async function onward(api: RestApi, run: LocalRun, accept = false): Promise<void
 function showStep(step: Step): LocalRun {
   const top = cloneTop(process.cwd());
   const run = step.run;
-  const waiting = waits(top, run, cachedStandards(loadConfig().url)?.standards ?? null);
-  const text = news(top, step, waiting);
+  const text = news(top, step);
   run.shown = run.history.length;
   saveRunFile(top, run);
-  if (process.stdout.isTTY) console.log(`\n${text}\n${step.kind === 'ended' ? '' : `\n${then(step, waiting)}\n`}`);
+  if (process.stdout.isTTY) console.log(`\n${text}\n${step.kind === 'ended' ? '' : `\n${then(step)}\n`}`);
   else if (step.kind !== 'ended' && isOn(top)) {
     // An agent at work leaves out what it is asked to say between two commands, so the hook shows this (auto.ts).
     keepForPerson(top, text);
-    console.log(`(The person has been shown the overview.)\nNext: ${then(step, waiting)}`);
+    console.log(`(The person has been shown the overview.)\nNext: ${then(step)}`);
   } else
     console.log(
-      `Say what is between the marker lines to the person now, word for word: they do not see this output.\n<<<<<<\n${text}\n>>>>>>\n\nThen: ${then(step, waiting)}`,
+      `Say what is between the marker lines to the person now, word for word: they do not see this output.\n<<<<<<\n${text}\n>>>>>>\n\nThen: ${then(step)}`,
     );
   return run;
 }
@@ -210,9 +215,8 @@ function phaseLabel(step: Step): string {
 }
 
 // What the agent does after the overview.
-function then(step: Step, waiting: boolean): string {
-  if (step.kind === 'ended')
-    return waiting ? 'stop there and wait for their answer. If they say yes: flask publish' : 'stop there.';
+function then(step: Step): string {
+  if (step.kind === 'ended') return 'stop there.';
   const outcomes = (step.node!.outcomes ?? []).join('|');
   if (step.kind === 'merge')
     return `"${step.node!.id}" merges on GitHub, with the person's own access: push ${step.run.branch}, open or update its pull request, wait for its checks, and merge it (${step.node!.method ?? 'rebase'}). Then: flask done <${outcomes}> "<what happened>"`;
@@ -324,9 +328,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
             console.log,
           )
         ) {
-          const step = showStep(nextStep(process.cwd(), got.standards));
-          await reported(api, step);
-          await onward(api, step);
+          await onward(api, await told(api, nextStep(process.cwd(), got.standards)));
         }
         return;
       }
@@ -352,11 +354,9 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
         issue: issue?.id,
         closes: issue?.closes,
         report,
-        // Where OpenFlask is on for every request, nobody asked for a pull request yet.
-        hold: isOn(cloneTop(process.cwd())),
       });
       if (!report) console.error(`(run ${started.id} is not reported to OpenFlask)`);
-      await reported(api, showStep(nextStep(process.cwd(), got.standards)));
+      await told(api, nextStep(process.cwd(), got.standards));
       return;
     }
     case 'pull': {
@@ -366,7 +366,7 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       console.log(`stopping job ${id} on OpenFlask and bringing it here...`);
       const run = await pull(api, id, process.cwd(), got.standards, report);
       console.log(`run ${run.id} carries on "${run.pipelineName}" here, on ${run.branch}`);
-      await reported(api, showStep(nextStep(process.cwd(), got.standards)));
+      await told(api, nextStep(process.cwd(), got.standards));
       return;
     }
     case 'next': {
@@ -378,12 +378,11 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       if (!run) {
         // A stream with no run yet in hand (it could not start one, say) tries again.
         if (stream && stream.state !== 'done' && (await advance(api, kept.standards, top, console.log)))
-          await reported(api, showStep(nextStep(top, kept.standards)));
+          await told(api, nextStep(top, kept.standards));
         else if (!stream) throw new Error('no run in this clone: start one with flask run');
         return;
       }
-      const now = showStep(nextStep(top, kept.standards));
-      await reported(api, now);
+      const now = await told(api, nextStep(top, kept.standards));
       await onward(api, now, args.includes('--accept'));
       return;
     }
@@ -393,19 +392,8 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       if (!outcome) throw new Error('usage: flask done <outcome> "<what was done>"');
       const r = stepDone(process.cwd(), outcome, words.join(' '), { commit: flags.commit });
       const kept = cachedStandards(config.url);
-      const now = kept ? showStep(nextStep(process.cwd(), kept.standards)) : r.run;
-      await reported(api, now);
+      const now = kept ? await told(api, nextStep(process.cwd(), kept.standards)) : await reported(api, r.run);
       await onward(api, now);
-      return;
-    }
-    case 'publish': {
-      const top = cloneTop(process.cwd());
-      const run = readRun(top);
-      if (!run || run.node) throw new Error('no finished run in this clone');
-      if (run.published) throw new Error(run.published.prUrl ?? 'there is nothing to publish');
-      delete run.hold;
-      saveRunFile(top, run);
-      await reported(api, run);
       return;
     }
     case 'setup': {

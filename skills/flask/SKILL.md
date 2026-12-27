@@ -81,8 +81,8 @@ implement something and it is not clear which, ask once: "Here with me, or on Op
    - A merge step: the user merges on GitHub with their own access; then record what happened.
 3. When the step is done, `flask done <outcome> --commit "<what changed>"`, with the outcome the subagent gave.
    It commits what the step changed, runs the checks the pipeline asks for and says what is next.
-4. Repeat until it says the run ended. If it asks whether to open the pull request, ask the user, and run
-   `flask publish` only when they say yes.
+4. Repeat until it says the run ended. A run that ends well is pushed and its pull request opened by `flask`, as
+   on the server; tell the user what the last overview says.
 
 Do only the step in hand: the pipeline decides the order and the loops. If the user wants to stop,
 `flask run --stop`. Whether the run is reported to OpenFlask is the user's setting (`flask reporting`);

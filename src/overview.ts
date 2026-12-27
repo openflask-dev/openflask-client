@@ -54,8 +54,8 @@ function progress(run: LocalRun): string {
 export function status(run: LocalRun, now = Date.now()): string {
   const node = run.spec.nodes.find((n) => n.id === run.node);
   if (!node) {
-    const waiting = run.hold && !run.published && run.outcome !== 'stopped';
-    return `OpenFlask · ${run.pipelineName} · done: ${run.outcome}${waiting ? ' · nothing pushed yet' : ''}\n${progress(run)}`;
+    const pr = run.published?.prUrl ? ` · ${run.published.prUrl}` : '';
+    return `OpenFlask · ${run.pipelineName} · done: ${run.outcome}${pr}\n${progress(run)}`;
   }
   const since = run.history.at(-1)?.at ?? run.startedAt;
   return `OpenFlask · ${run.pipelineName} · ${named(run, node, run.visits[node.id] ?? 1)} · ${lasted(now - since)}\n${progress(run)}`;
@@ -143,7 +143,19 @@ export function ended(top: string, run: LocalRun, entry: Entry, since: number): 
     .join('\n\n');
 }
 
-export function closing(top: string, run: LocalRun, waiting: boolean): string {
+// What became of the branch.
+function published(run: LocalRun): string {
+  const p = run.published;
+  if (!p) return '';
+  const said = p.prUrl
+    ? `**Pull request:** ${p.prUrl}`
+    : p.pushed
+      ? `Pushed \`${run.branch}\`.`
+      : 'Nothing was pushed.';
+  return p.note ? `${said} (${p.note})` : said;
+}
+
+export function closing(top: string, run: LocalRun): string {
   const end = run.spec.nodes.find((n) => n.type === 'terminal' && n.id === run.endedAt);
   const last = run.history.at(-1);
   const rounds = run.history.filter((h) => h.kind === 'agent').length;
@@ -157,14 +169,14 @@ export function closing(top: string, run: LocalRun, waiting: boolean): string {
       .filter(Boolean)
       .join(' '),
     filesChanged(top, run).replace('Changed so far', 'Changed'),
-    ...(waiting ? ['Nothing is pushed yet. **Should I open the pull request?**'] : []),
+    published(run),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
 // What is new since the person was last told: the opening once, every phase that ended, and the phase that starts or the end.
-export function news(top: string, step: Step, waiting: boolean): string {
+export function news(top: string, step: Step): string {
   const { run } = step;
   // A run brought here from OpenFlask has phases that ended there: those are not told again.
   const from = run.shown ?? run.history.filter((h) => h.at < run.startedAt).length;
@@ -174,7 +186,7 @@ export function news(top: string, step: Step, waiting: boolean): string {
     const since = Math.max(run.startedAt, run.history[i - 1]?.at ?? 0);
     parts.push(ended(top, run, entry, since));
   });
-  if (step.kind === 'ended') parts.push(closing(top, run, waiting));
+  if (step.kind === 'ended') parts.push(closing(top, run));
   else if (step.node) parts.push(starting(run, step.node, step.visit ?? 1));
   return parts.filter(Boolean).join('\n\n');
 }

@@ -17,6 +17,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { remoteRepo } from './checkout';
+import { onPath } from './agents';
 import { readCaps } from './models';
 import { stepSubagent } from './subagents';
 import type { PipelineNode, PipelineSpec, Standards } from './standards';
@@ -62,8 +63,6 @@ export interface LocalRun {
   endedAt?: string;
   // How many entries of the history the person has been shown.
   shown?: number;
-  // Its branch is pushed, and its pull request opened, only once the person says so (flask publish).
-  hold?: boolean;
   // Once it ended: whether its branch was pushed, and the pull request it opened.
   published?: { pushed: boolean; prUrl?: string; note?: string };
   // The issue it works on (the tracker's id), and the line by which its pull request closes it.
@@ -202,7 +201,6 @@ export interface StartOptions {
   issue?: string;
   closes?: string;
   report: boolean;
-  hold?: boolean;
 }
 
 // The repository this clone is, among those the standards know.
@@ -221,6 +219,52 @@ export function repositoryOf(top: string, standards: Standards, wanted?: string)
   if (theirs && remoteRepo(found.repoUrl)?.toLowerCase() !== theirs)
     throw new Error(`this clone is ${theirs}, not ${found.id}: run it in a clone of ${found.id}`);
   return found;
+}
+
+// Whether the branch's work is already in the base branch. A squash or rebase merge leaves no trace in git, so GitHub is
+// asked first, as the server asks.
+function isMerged(top: string, before: LocalRun): boolean {
+  const url = before.published?.prUrl;
+  if (url && onPath('gh', process.env)) {
+    try {
+      const said = execFileSync('gh', ['pr', 'view', url, '--json', 'state'], { cwd: top, stdio: 'pipe' });
+      if ((JSON.parse(said.toString()) as { state: string }).state === 'MERGED') return true;
+    } catch {
+      // git may still tell.
+    }
+  }
+  const pushed = `origin/${before.branch}`;
+  return (
+    tryGit(top, 'rev-parse', '--verify', '--quiet', pushed) !== null &&
+    tryGit(top, 'merge-base', '--is-ancestor', pushed, `origin/${before.baseBranch}`) !== null
+  );
+}
+
+// flask/tas-1a2b3c4d -> ...-2 -> ...-3; a branch named for its work counts with two dashes, which a name never has. As the
+// server names them.
+function nextBranch(top: string, branch: string): string {
+  const bare = /^(flask\/tas-[a-f0-9]{8})(?:-(\d+))?$/.exec(branch);
+  const [, stem, n] = bare ?? /^(.*?)(?:--(\d+))?$/.exec(branch)!;
+  for (let i = Number(n ?? 1) + 1; ; i++) {
+    const name = `${stem}${bare ? '-' : '--'}${i}`;
+    const taken = [name, `origin/${name}`].some((r) => tryGit(top, 'rev-parse', '--verify', '--quiet', r) !== null);
+    if (!taken) return name;
+  }
+}
+
+// The branch a follow-up works on: the task's, brought up to date, or a new one from the latest base once that work is
+// merged.
+function followUpBranch(top: string, before: LocalRun): string {
+  tryGit(top, 'fetch', '--quiet', 'origin', before.branch);
+  if (isMerged(top, before)) {
+    const branch = nextBranch(top, before.branch);
+    git(top, 'switch', '-c', branch, '--no-track', `origin/${before.baseBranch}`);
+    return branch;
+  }
+  if ((tryGit(top, 'branch', '--show-current') ?? '') !== before.branch) git(top, 'switch', before.branch);
+  // What others pushed to it since; a branch that has gone its own way is left for the person.
+  tryGit(top, 'merge', '--ff-only', '--quiet', `origin/${before.branch}`);
+  return before.branch;
 }
 
 export function startRun(standards: Standards, opts: StartOptions): LocalRun {
@@ -249,8 +293,7 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
     // More on the last run here: the same task and branch.
     if (!before) throw new Error(`"${choice.id}" continues a run, and there is none in this clone`);
     taskId = before.taskId;
-    branch = before.branch;
-    if (current !== branch) git(top, 'switch', branch);
+    branch = followUpBranch(top, before);
     // Its steps are what the new run reads as the earlier one's.
     const previous = join(contextDir(top), 'previous');
     // The first request of all, through any number of runs that followed it.
@@ -302,7 +345,6 @@ export function startRun(standards: Standards, opts: StartOptions): LocalRun {
     history: [],
     ...(opts.issue ? { issue: opts.issue } : {}),
     ...(opts.closes ? { closes: opts.closes } : {}),
-    ...(opts.hold ? { hold: true } : {}),
     report: opts.report,
     startedAt: Date.now(),
   };

@@ -33,6 +33,16 @@ function body(run: LocalRun): string {
   ].join('\n');
 }
 
+export function openPullRequest(top: string, branch: string): string | undefined {
+  try {
+    const found = execFileSync('gh', ['pr', 'view', branch, '--json', 'url,state'], { cwd: top, stdio: 'pipe' });
+    const pr = JSON.parse(found.toString()) as { url: string; state: string };
+    return pr.state === 'OPEN' ? pr.url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // What its way of ending does with the branch, and whether there is a commit to do it with.
 function effectOf(top: string, run: LocalRun, standards: Standards | null): { push: boolean; pr: boolean } {
   // Standards kept before endings were sent: the two that publish do, as on the server.
@@ -43,10 +53,6 @@ function effectOf(top: string, run: LocalRun, standards: Standards | null): { pu
   return effect.push && commitsOf(top, run) ? effect : { push: false, pr: false };
 }
 
-// The run has ended and its branch waits for the person's word.
-export const waits = (top: string, run: LocalRun, standards: Standards | null): boolean =>
-  Boolean(run.hold && !run.node && !run.published && !run.readOnly && effectOf(top, run, standards).push);
-
 export async function publish(
   api: Pick<RestApi, 'openLocalPullRequest'>,
   directory: string,
@@ -55,7 +61,6 @@ export async function publish(
   const top = cloneTop(directory);
   const run = readRun(top);
   if (!run || run.node || run.published || run.readOnly || !run.outcome) return run;
-  if (waits(top, run, standards)) return run;
   const effect = effectOf(top, run, standards);
   if (!effect.push) {
     run.published = { pushed: false };
@@ -94,7 +99,10 @@ export async function publish(
         note = `OpenFlask could not open the pull request (${(e as Error).message})`;
       }
     }
-    if (!prUrl && onPath('gh', process.env)) {
+    // A follow-up's branch may have its pull request already, as on the server.
+    if (!prUrl && onPath('gh', process.env)) prUrl = openPullRequest(top, run.branch);
+    if (prUrl) note = undefined;
+    else if (onPath('gh', process.env)) {
       try {
         prUrl = execFileSync(
           'gh',

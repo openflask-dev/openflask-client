@@ -113,7 +113,7 @@ Phases: 1. Build → 2. Check code → 3. Review
 ▶ Phase 3: Review started.
 ...
 OpenFlask · finished: ready
-Should I open the pull request?
+Pull request: https://github.com/acme/web-app/pull/42
 ```
 
 - **The pipeline fits the request**: a bug report is reproduced before it is fixed, and a plan builds nothing.
@@ -121,7 +121,9 @@ Should I open the pull request?
 - **You see each phase** as it starts and ends, and a status line under the prompt says which one is at work. `flask init`
   sets it only where you have no status line of your own. It also makes Claude wait for each phase; Claude Code can only do
   that for every subagent in the project, until you `flask off` (Ctrl+B still sends one to the background).
-- **Nothing is pushed** until you say so (`flask publish`).
+- **It ends as on the server**: a run that is fit to merge is pushed and its pull request opened. More on the same task
+  goes to the same branch and pull request, or to a new branch once that one is merged. For several pieces of work with one
+  pull request at the end, use a work stream (a parent issue with sub-issues).
 
 A question is just answered. A change takes longer and uses more of your model than without OpenFlask. Claude Code asks you
 before it runs a command you have not allowed, in a phase too. `flask off` pauses it in the clone, `flask on` turns it on
@@ -194,7 +196,7 @@ sends its agent a message.
 | `flask doctor [--json]` | What is set up and what is missing |
 | `flask projects` | The repositories you can work on |
 | `flask start <project> "<task>"` / `finish <project> "<what is left>"` | Give work to OpenFlask from your clone: finishes yours, or starts new |
-| `flask run [--local] "<task>"` / `next` / `done <outcome>` / `publish` / `run --stop` | Run a pipeline on your machine |
+| `flask run [--local] "<task>"` / `next` / `done <outcome>` / `run --stop` | Run a pipeline on your machine |
 | `flask pull <job>` | Carry a job on OpenFlask on here |
 | `flask standards [refresh]` / `reporting [on\|off]` | The pipelines kept here; whether local runs are reported |
 | `flask watch <job>` / `say <job> "<message>"` | Follow OpenFlask's agent, tell it something |
