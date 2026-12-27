@@ -37,7 +37,7 @@ export function roundNotes(state: Together, dir: string, stepDir: string): strin
   if (state.stage === 'propose')
     return `## This round: propose, change nothing
 
-A person takes part in this step, and agrees on the direction before anything is built. This overrides whatever below tells you to write code. Read what you need, then write to \`${dir}/${PROPOSAL}\`, in no more than 200 words: how you would approach it, which files you expect to touch, the choices that are theirs to make, and what you need to know. A direction, not the implementation. Change no other file. Your last message is then only: proposed${said}`;
+A person takes part in this step, and decides the direction with you before anything is built. The request is in \`.flask-run/task.md\`. Do not implement it, write no code and run no tests: they have not decided yet. Read only what you need to have an opinion, then write to \`${dir}/${PROPOSAL}\`, in no more than 200 words: how you would approach it, which files you expect to touch, the choices that are theirs to make, and what you need to know. A direction, not the implementation. Change no other file. Your last message is then only: proposed${said}`;
   const agreed = read(join(stepDir, PROPOSAL));
   return `## This round: do what was agreed
 

@@ -501,6 +501,16 @@ function stepNotes(top: string, run: LocalRun, node: PipelineNode, visit: number
   const agent = standards.agents.find((a) => a.id === node.agent);
   const dir = relative(top, stepDir(top, node.id, visit));
   const reason = reasonOf(run);
+  // While they are still agreeing on a direction, nothing that says how to build is given: the instructions for that
+  // tell the agent to get on with it, and that there is nobody to ask.
+  const proposing = withPerson(node) && run.together?.stage === 'propose';
+  const doing = proposing
+    ? []
+    : [
+        `## What to do\n\n${interpolate(run, node, visit)}`,
+        ...(agent?.instructions ? [`## Agent instructions (${agent.label})\n\n${agent.instructions}`] : []),
+        ...(agent?.skills ?? []).map((s) => `## Skill: ${s.id}\n\n${s.body}`),
+      ];
   return (
     [
       `# ${node.display.name} (${node.id}${visit > 1 ? `, round ${visit}` : ''}): ${run.pipelineName}`,
@@ -519,22 +529,24 @@ function stepNotes(top: string, run: LocalRun, node: PipelineNode, visit: number
           .map((f) => `- ${f}`)
           .join('\n') || '- (none yet)'
       }`,
-      `## What to do\n\n${interpolate(run, node, visit)}`,
-      ...(agent?.instructions ? [`## Agent instructions (${agent.label})\n\n${agent.instructions}`] : []),
-      ...(agent?.skills ?? []).map((s) => `## Skill: ${s.id}\n\n${s.body}`),
-      [
-        '## When it is done',
-        `1. Write what you produced (the plan, the review, a summary of the change) to \`${dir}/output.md\`.`,
-        `2. If you have findings, write them to \`${dir}/findings.json\` as a JSON list of {"severity": "high|medium|low", "file": "path", "line": 12, "title": "short", "detail": "what is wrong and why"}.`,
-        ...(node.commit && !run.readOnly
-          ? [
-              'Change files with your editing tools, not with shell commands.',
-              '3. Leave your changes in the working tree, or commit them: OpenFlask commits what is left when the step ends.',
-            ]
-          : ['3. Change no files of the repository.']),
-        `4. Your last message is only the outcome, on a line of its own: one of ${(node.outcomes ?? []).map((o) => `\`${o}\``).join(', ')}. The person reads your \`output.md\`, so write it for them, without a heading: two to six plain sentences or bullets on what you did or found and what they should know.`,
-        '5. Run no `flask` command: whoever started you records the outcome.',
-      ].join('\n'),
+      ...doing,
+      ...(proposing
+        ? []
+        : [
+            [
+              '## When it is done',
+              `1. Write what you produced (the plan, the review, a summary of the change) to \`${dir}/output.md\`.`,
+              `2. If you have findings, write them to \`${dir}/findings.json\` as a JSON list of {"severity": "high|medium|low", "file": "path", "line": 12, "title": "short", "detail": "what is wrong and why"}.`,
+              ...(node.commit && !run.readOnly
+                ? [
+                    'Change files with your editing tools, not with shell commands.',
+                    '3. Leave your changes in the working tree, or commit them: OpenFlask commits what is left when the step ends.',
+                  ]
+                : ['3. Change no files of the repository.']),
+              `4. Your last message is only the outcome, on a line of its own: one of ${(node.outcomes ?? []).map((o) => `\`${o}\``).join(', ')}. The person reads your \`output.md\`, so write it for them, without a heading: two to six plain sentences or bullets on what you did or found and what they should know.`,
+              '5. Run no `flask` command: whoever started you records the outcome.',
+            ].join('\n'),
+          ]),
     ].join('\n\n') + '\n'
   );
 }

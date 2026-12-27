@@ -215,6 +215,7 @@ test('a step a person may run is proposed, agreed and built with them, and only 
     c.hook('before-edit', { tool_input: { file_path: join(c.top, 'src.js') }, ...(agent_id ? { agent_id } : {}) })
       ?.hookSpecificOutput.permissionDecision;
   assert.match(step(), /## This round: propose, change nothing/);
+  assert.doesNotMatch(step(), /## What to do|## Agent instructions|## When it is done/);
   assert.equal(editing('a1'), 'deny');
   assert.throws(() => done(c.top, 'done', 'Built.'), /flask approve/);
 
