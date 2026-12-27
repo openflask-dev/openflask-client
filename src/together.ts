@@ -63,11 +63,17 @@ export function question(top: string, state: Together, stepDir: string): string 
 // ---- that it is the person who answers ----
 
 // Written by the hook that runs when the person sends a message, so that the agent cannot answer in their place.
-const saidFile = (top: string): string => resolve(top, git(top, 'rev-parse', '--git-path', 'flask-said'));
-export const personSaid = (top: string): void => writeFileSync(saidFile(top), String(Date.now()));
+// The agent whose hooks are speaking; one file each, so that one's hooks say nothing about another's.
+export type Host = 'claude' | 'codex';
+const saidFile = (top: string, host: Host): string =>
+  resolve(top, git(top, 'rev-parse', '--git-path', host === 'claude' ? 'flask-said' : `flask-said-${host}`));
+export const personSaid = (top: string, host: Host = 'claude'): void =>
+  writeFileSync(saidFile(top, host), String(Date.now()));
+// Whether that agent's hook has ever told of a message here: one installed but not yet trusted never has.
+export const heardBefore = (top: string, host: Host): boolean => existsSync(saidFile(top, host));
 
-export function heardFrom(top: string, state: Together): void {
+export function heardFrom(top: string, state: Together, host: Host = 'claude'): void {
   if (!state.asked) throw new Error('the person has not been asked yet: run flask ask, and wait for their answer');
-  if (Number(read(saidFile(top)) || 0) < state.asked)
+  if (Number(read(saidFile(top, host)) || 0) < state.asked)
     throw new Error('the person has not answered yet: stop, and wait for what they say');
 }

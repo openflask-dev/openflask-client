@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { remoteRepo } from './checkout';
 import { configPath } from './config';
-import { personSaid, withPerson } from './together';
+import { heardBefore, personSaid, withPerson, type Host } from './together';
 import { CONTEXT_DIR, git, glob, readRun, repositoryOf, tryGit, type LocalRun } from './run';
 import type { PipelineNode, Standards } from './standards';
 
@@ -16,7 +16,7 @@ type Answer = Record<string, unknown> | null;
 export interface HookInput {
   // Set when a subagent, and not the main conversation, is at work.
   agent_id?: string;
-  tool_input?: { file_path?: string; notebook_path?: string };
+  tool_input?: { file_path?: string; notebook_path?: string; command?: string };
 }
 
 // ---- what the agent is told ----
@@ -70,7 +70,17 @@ const fileOf = (top: string, input: HookInput): string => {
   return relative(realpathSync(top), real);
 };
 
-export function beforeEdit(top: string, input: HookInput, repo: Repository, standards: Standards): Answer {
+// The files a change is to: the one named, or, for Codex, those its patch names.
+function changed(input: HookInput): HookInput[] {
+  const patch = input.tool_input?.command;
+  if (!patch) return [input];
+  return [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)].map((m) => ({
+    ...input,
+    tool_input: { file_path: m[1].trim() },
+  }));
+}
+
+function beforeEdit(top: string, input: HookInput, repo: Repository, standards: Standards, host: Host): Answer {
   const file = fileOf(top, input);
   if (!file || file.startsWith('..') || file.startsWith(`${CONTEXT_DIR}/`)) return null;
   const decide = (permissionDecision: 'ask' | 'deny', permissionDecisionReason: string): Answer => ({
@@ -92,15 +102,20 @@ export function beforeEdit(top: string, input: HookInput, repo: Repository, stan
         'This phase is at its proposal: nothing is changed until the person agrees on the direction.',
       );
     // In a phase they take part in, the person may have the conversation make a change itself.
-    if (!input.agent_id && !withPerson(node))
+    // Codex does the steps in the conversation itself, and does not say which calls are a subagent's.
+    if (host === 'claude' && !input.agent_id && !withPerson(node))
       return decide(
         'deny',
         'An OpenFlask run is under way, and its phases are done by subagents, not in this conversation. `flask next` says which one to start; `flask run --stop` ends the run, if the person wants that.',
       );
     return null;
   }
+  // Codex cannot ask the person, so there it is refused.
   return guarded
-    ? decide('ask', `${file} is a protected file of this project: only the person may decide to change it.`)
+    ? decide(
+        host === 'claude' ? 'ask' : 'deny',
+        `${file} is a protected file of this project: only the person may decide to change it.`,
+      )
     : null;
 }
 
@@ -122,14 +137,27 @@ export function isOn(top: string): boolean {
   const said = tryGit(top, 'config', '--bool', 'flask.auto');
   return said ? said === 'true' : isListed(top);
 }
-// Whether Claude Code's hooks are at work on this session: they show the person the overviews and tell of their
-// messages. Another agent has none, even where the same person has set them up for Claude Code.
-export const byHooks = (top: string, env: NodeJS.ProcessEnv): boolean =>
-  Boolean(env.CLAUDECODE) && isOn(top) && hearsPerson(top);
+// The agent a command is run by. Codex is looked for first: it may itself have been started from Claude Code.
+export const hostOf = (env: NodeJS.ProcessEnv): Host | null =>
+  env.CODEX_THREAD_ID ? 'codex' : env.CLAUDECODE ? 'claude' : null;
+
+// Whether that agent's hooks are at work here: they show the person the overviews and tell of their messages. Without
+// them nothing may wait on either.
+export function byHooks(top: string, env: NodeJS.ProcessEnv): boolean {
+  const host = hostOf(env);
+  if (!host || !isOn(top)) return false;
+  return host === 'claude' ? hearsPerson(top) : hooked(codexFile(env), 'UserPromptSubmit') && heardBefore(top, host);
+}
 
 export const turn = (top: string, on: boolean): void => void git(top, 'config', 'flask.auto', String(on));
 
-export function onHook(event: string, top: string, input: HookInput, standards: Standards): Answer {
+export function onHook(
+  event: string,
+  top: string,
+  input: HookInput,
+  standards: Standards,
+  host: Host = 'claude',
+): Answer {
   const repo = repositoryOf(top, standards);
   if (event === 'session-start')
     return {
@@ -138,9 +166,15 @@ export function onHook(event: string, top: string, input: HookInput, standards: 
         additionalContext: rules(repo, standards, readRun(top)),
       },
     };
-  if (event === 'prompt') return (personSaid(top), null);
+  if (event === 'prompt') return (personSaid(top, host), null);
   if (event === 'after-command') return showPerson(top);
-  if (event === 'before-edit') return beforeEdit(top, input, repo, standards);
+  if (event === 'before-edit') {
+    for (const one of changed(input)) {
+      const answer = beforeEdit(top, one, repo, standards, host);
+      if (answer) return answer;
+    }
+    return null;
+  }
   throw new Error(`unknown hook "${event}"`);
 }
 
@@ -228,6 +262,30 @@ export function installUser(client: string): string {
       hooks: [{ type: 'command', command: process.execPath, args: [client, 'hook', e.name, 'user'], timeout: 15 }],
     });
   return writeSettings(file, { ...settings, hooks, permissions: allowing(settings, COMMANDS) });
+}
+
+export const codexFile = (env: NodeJS.ProcessEnv = process.env): string =>
+  join(env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex'), 'hooks.json');
+
+// Codex runs these only once the person has trusted them, with /hooks.
+export function installCodex(client: string): string {
+  const file = codexFile();
+  const settings = readSettings(file);
+  const hooks = withoutOurs(settings.hooks);
+  for (const e of EVENTS)
+    (hooks[e.event] ??= []).push({
+      ...(e.matcher ? { matcher: e.event === 'PreToolUse' ? 'apply_patch|Edit|Write' : e.matcher } : {}),
+      // Codex takes one command line.
+      hooks: [{ type: 'command', command: `"${process.execPath}" "${client}" hook ${e.name} codex`, timeout: 15 }],
+    });
+  return writeSettings(file, { ...settings, hooks });
+}
+
+export function removeCodex(): void {
+  const file = codexFile();
+  if (!existsSync(file)) return;
+  const settings = readSettings(file);
+  writeSettings(file, { ...settings, hooks: withoutOurs(settings.hooks) });
 }
 
 export function removeUser(): void {

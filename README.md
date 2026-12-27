@@ -125,7 +125,12 @@ From your next session there, every change is an OpenFlask run on your machine, 
   pull request at the end, use a work stream (a parent issue with sub-issues).
 
 A question is just answered. A change takes longer and uses more of your model than without OpenFlask. Claude Code asks you
-before it runs a command you have not allowed, in a phase too. It is for Claude Code only.
+before it runs a command you have not allowed, in a phase too.
+
+**In Codex** (new, less proven): `flask init` also adds hooks to `~/.codex/hooks.json`. Codex runs them only once you
+trust them, with `/hooks`, and again after they change. They start OpenFlask for your changes, block edits during a
+proposal and to protected files, and tell your reply from the agent's. There is no status line, and until the hooks are
+trusted nothing enforces any of this.
 
 **What `flask init` writes, none of it committed:**
 

@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import {
   byHooks,
   hasHooks,
+  installCodex,
+  removeCodex,
   installUser,
   isOn,
   keepForPerson,
@@ -357,6 +359,30 @@ test('the hooks count only inside Claude Code, so another agent is not left wait
   assert.equal(byHooks(c.top, { CLAUDECODE: '1' }), true);
   assert.equal(byHooks(c.top, {}), false);
   removeUser();
+});
+
+test('Codex is held to its hooks only once they have run, and its patches are checked file by file', () => {
+  const c = clone();
+  process.env.CODEX_HOME = mkdtempSync(join(tmpdir(), 'codex-'));
+  installCodex('/client/dist/flask.js');
+  turn(c.top, true);
+  const inCodex = { CODEX_HOME: process.env.CODEX_HOME, CODEX_THREAD_ID: 't', CLAUDECODE: '1' };
+  assert.equal(byHooks(c.top, inCodex), false);
+  onHook('prompt', c.top, {}, standards, 'codex');
+  assert.equal(byHooks(c.top, inCodex), true);
+
+  const patch = (file: string) => ({
+    tool_input: { command: `*** Begin Patch\n*** Update File: src.js\n*** Update File: ${file}\n*** End Patch` },
+  });
+  const said = (file: string) => {
+    const answer = onHook('before-edit', c.top, patch(file), standards, 'codex');
+    return (answer?.hookSpecificOutput as { permissionDecision?: string } | undefined)?.permissionDecision;
+  };
+  assert.equal(said('other.js'), undefined);
+  assert.equal(said('accept/a.js'), 'deny');
+  removeCodex();
+  assert.equal(byHooks(c.top, inCodex), false);
+  delete process.env.CODEX_HOME;
 });
 
 test('a project set up is on in every clone of its repository, unless a clone says not', () => {

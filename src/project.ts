@@ -2,18 +2,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { status } from './overview';
+import { onPath } from './agents';
 import type { RestApi } from './api';
 import { capCommand } from './models';
 import {
   clearProject,
   hasHooks,
   hasOwnHooks,
+  installCodex,
   installUser,
   isOn,
   isPrepared,
   list,
   listed,
   onHook,
+  removeCodex,
   removeUser,
   turn,
   userFile,
@@ -55,6 +58,7 @@ async function init(args: string[], api: RestApi, url: string): Promise<void> {
   const repo = repositoryOf(top, standards);
   const file = prepare(top);
   const hooks = installUser(client());
+  const codex = onPath('codex', process.env) ? installCodex(client()) : null;
   installSubagents('claude', standards);
   list(top, true);
   turn(top, true);
@@ -69,10 +73,15 @@ Ask for a change as you always do. It is done in phases, each by a subagent, and
 It runs on this machine, on a branch of its own, and opens a pull request when it ends ready.
 The hooks are in ${hooks}, for all your projects, and do nothing where OpenFlask is not set up.
 This project's own settings are in ${file}, which is not committed. Pause it here with "flask off".`);
+  if (codex)
+    console.log(
+      `Codex: hooks added to ${codex}. It runs them only once you trust them: start "codex" here and type /hooks.`,
+    );
 }
 
 function uninstall(): void {
   removeUser();
+  removeCodex();
   try {
     const top = cloneTop(process.cwd());
     clearProject(top);
@@ -121,10 +130,11 @@ async function answerHook(event: string, from: string | undefined, api: RestApi,
       event === 'session-start' ? (await loadStandards(api, url)).standards : cachedStandards(url)?.standards;
     if (!standards) return;
     // What a phase runs on may have changed with them.
-    if (event === 'session-start') installSubagents('claude', standards);
-    const answer = onHook(event, top, input, standards);
+    const host = from === 'codex' ? 'codex' : 'claude';
+    if (event === 'session-start' && host === 'claude') installSubagents('claude', standards);
+    const answer = onHook(event, top, input, standards, host);
     // Another clone of a project that is set up: its own part is written now, and counts from the next session.
-    if (event === 'session-start' && !isPrepared(top)) prepare(top);
+    if (event === 'session-start' && host === 'claude' && !isPrepared(top)) prepare(top);
     if (answer) console.log(JSON.stringify(answer));
   } catch (e) {
     console.log(JSON.stringify({ systemMessage: `flask: did not run (${(e as Error).message.split('\n')[0]})` }));

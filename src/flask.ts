@@ -18,7 +18,7 @@ import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
 import { headline, news, roundOf, route } from './overview';
-import { byHooks, keepForPerson } from './auto';
+import { byHooks, hostOf, keepForPerson } from './auto';
 import { worktree } from './worktree';
 import { heardFrom, question, withPerson } from './together';
 import { issueNamedIn, readIssue } from './issue';
@@ -256,7 +256,7 @@ async function togetherCommand(command: string, args: string[], api: RestApi): P
     return true;
   }
   // Without the hooks there is nothing to tell their message by.
-  if (byHooks(top, process.env)) heardFrom(top, state);
+  if (byHooks(top, process.env)) heardFrom(top, state, hostOf(process.env)!);
   const { rest, flags } = options(args, ['commit']);
   delete state.asked;
   if (command === 'revise') {
