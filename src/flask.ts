@@ -262,7 +262,7 @@ async function togetherCommand(command: string, args: string[], api: RestApi): P
     state.stage = 'build';
     if (rest.length) state.notes.push(rest.join(' '));
   } else {
-    saveRunFile(top, run);
+    // Nothing is saved first: if the commit fails, their approval still stands to be run again.
     stepDone(process.cwd(), node.outcomes![0], '', { commit: flags.commit, approved: true });
     await onward(api, await told(api, nextStep(process.cwd(), standards)));
     return true;

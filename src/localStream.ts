@@ -89,11 +89,13 @@ async function closeIssue(
   say: (line: string) => void,
 ): Promise<void> {
   const name = named(stream, issueId);
+  // Said only if neither way closes it: otherwise the person is told of an issue to close that is closed.
+  let why: string;
   try {
     await api.finishIssue(stream.projectId, asked(issueId), comment);
     return;
   } catch (e) {
-    say(`(OpenFlask could not close ${name}: ${(e as Error).message.slice(0, 200)})`);
+    why = `OpenFlask: ${(e as Error).message.slice(0, 200)}`;
   }
   const [repo, number] = issueId.split('#');
   if (number && onPath('gh', process.env)) {
@@ -101,10 +103,10 @@ async function closeIssue(
       gh(top, ['issue', 'close', number, '-R', repo, '--comment', comment]);
       return;
     } catch (e) {
-      say(`(${name} could not be closed: ${(e as Error).message.slice(0, 200)})`);
+      why += `; gh: ${(e as Error).message.slice(0, 200)}`;
     }
   }
-  say(`Close ${name} yourself: merging into the stream branch does not close it.`);
+  say(`Close ${name} yourself: merging into the stream branch does not close it (${why}).`);
 }
 
 const slug = (text: string): string =>
