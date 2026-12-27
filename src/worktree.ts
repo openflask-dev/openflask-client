@@ -2,20 +2,16 @@
 // its own. What an agent can do is read from its help, so one that gains the flag is used with no change here.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { onPath, type AgentId } from './agents';
-import { cloneTop } from './run';
+import { cloneTop, git } from './run';
 
-const COMMANDS: Record<AgentId, string[]> = {
-  claude: ['claude'],
-  codex: ['codex'],
-  cursor: ['cursor-agent'],
-  opencode: ['opencode'],
-};
+// Cursor is left out until its worktrees have been seen to work.
+const AGENTS = ['claude', 'codex', 'opencode'] as const satisfies readonly AgentId[];
 
 export interface Support {
   // Takes a name, and whether it is written --worktree=name.
   named: boolean;
   joined: boolean;
-  // Only its "run" command has the flag, which starts on a task given with it.
+  // Only its "run" command has the flag: that makes the worktree, and a session is then opened in it.
   run?: boolean;
 }
 
@@ -41,23 +37,15 @@ function helpOf(path: string, args: string[]): string {
 }
 
 function installed(env: NodeJS.ProcessEnv): Found[] {
-  return Object.entries(COMMANDS).flatMap(([agent, names]) => {
-    const path = names.map((n) => onPath(n, env)).find(Boolean);
+  return AGENTS.flatMap((agent) => {
+    const path = onPath(agent, env);
     if (!path) return [];
     const ofRun = (): Support | null => {
       const found = supportIn(helpOf(path, ['run']));
       return found && { ...found, run: true };
     };
-    return [{ agent: agent as AgentId, path, support: supportIn(helpOf(path, [])) ?? ofRun() }];
+    return [{ agent, path, support: supportIn(helpOf(path, [])) ?? ofRun() }];
   });
-}
-
-// What the agent is started with.
-export function argsFor(agent: AgentId, support: Support, name?: string, task?: string): string[] {
-  if (support.run && !task) throw new Error(`${agent} starts a worktree only with a task: add --task "<what to do>"`);
-  const flag =
-    name && support.named ? (support.joined ? [`--worktree=${name}`] : ['--worktree', name]) : ['--worktree'];
-  return [...(support.run ? ['run'] : []), ...flag, ...(task ? [task] : [])];
 }
 
 export function chooseAgent(found: Found[], wanted?: string): Found {
@@ -77,9 +65,44 @@ export function chooseAgent(found: Found[], wanted?: string): Found {
   );
 }
 
+const withName = (support: Support, name?: string): string[] =>
+  name && support.named ? (support.joined ? [`--worktree=${name}`] : ['--worktree', name]) : ['--worktree'];
+
+// What a session in a new worktree is started with, for an agent whose own command does both.
+export const argsFor = (support: Support, name?: string, task?: string): string[] => [
+  ...withName(support, name),
+  ...(task ? [task] : []),
+];
+
+const worktreesOf = (top: string): string[] =>
+  git(top, 'worktree', 'list', '--porcelain')
+    .split('\n')
+    .filter((l) => l.startsWith('worktree '))
+    .map((l) => l.slice('worktree '.length));
+
+// One whose "run" alone has the flag: it is given next to nothing to do, to make the worktree, and its session is then
+// opened in the folder that appeared.
+function openAfterRun(top: string, chosen: Found, name: string | undefined, task: string | undefined): number {
+  const before = worktreesOf(top);
+  console.log(`Making a worktree with ${chosen.agent}…`);
+  const made = spawnSync(
+    chosen.path,
+    ['run', ...withName(chosen.support!, name), 'Reply with the single word: ready'],
+    {
+      stdio: ['ignore', 'ignore', 'inherit'],
+    },
+  );
+  const folder = worktreesOf(top).find((w) => !before.includes(w));
+  if (made.status !== 0 || !folder) throw new Error(`${chosen.agent} made no worktree`);
+  console.log(folder);
+  return spawnSync(chosen.path, [folder, ...(task ? ['--prompt', task] : [])], { stdio: 'inherit' }).status ?? 1;
+}
+
+const quoted = (arg: string): string => (/^[\w=.-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);
+
 export function worktree(opts: { name?: string; agent?: string; task?: string }, env: NodeJS.ProcessEnv): void {
   const { name, agent, task } = opts;
-  cloneTop(process.cwd());
+  const top = cloneTop(process.cwd());
   // Inside Claude Code a second one is not started: the session moves, with its own tool.
   if (env.CLAUDECODE && (!agent || agent === 'claude')) {
     console.log(
@@ -89,16 +112,16 @@ export function worktree(opts: { name?: string; agent?: string; task?: string },
   }
   const chosen = chooseAgent(installed(env), agent);
   const support = chosen.support!;
-  const args = argsFor(chosen.agent, support, name, task);
   if (name && !support.named) console.log(`${chosen.agent} names its worktrees itself: "${name}" is left out`);
-  const command = [chosen.agent === 'cursor' ? 'cursor-agent' : chosen.agent, ...args]
-    .map((a) => (/^[\w=.-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`))
-    .join(' ');
   // An agent's own shell has no terminal to give a new session.
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    console.log(`In a terminal of your own, run: ${command}`);
+    const again = ['flask', 'worktree', ...(name ? [name] : []), '--agent', chosen.agent];
+    console.log(
+      `In a terminal of your own, run: ${[...again, ...(task ? ['--task', task] : [])].map(quoted).join(' ')}`,
+    );
     return;
   }
-  const ran = spawnSync(chosen.path, args, { stdio: 'inherit' });
-  process.exitCode = ran.status ?? 1;
+  process.exitCode = support.run
+    ? openAfterRun(top, chosen, name, task)
+    : (spawnSync(chosen.path, argsFor(support, name, task), { stdio: 'inherit' }).status ?? 1);
 }

@@ -10,11 +10,9 @@ test('what an agent can do with worktrees is read from its help', () => {
   assert.deepEqual([codex.named, opencode.named, opencode.joined], [false, true, true]);
   assert.equal(supportIn('  --tmux   (requires --worktreeless)\n  --standalone'), null);
 
-  assert.deepEqual(argsFor('claude', claude, 'fix'), ['--worktree', 'fix']);
-  assert.deepEqual(argsFor('codex', codex, 'fix'), ['--worktree']);
-  const run = { ...opencode, run: true };
-  assert.deepEqual(argsFor('opencode', run, 'fix', 'Fix it'), ['run', '--worktree=fix', 'Fix it']);
-  assert.throws(() => argsFor('opencode', run, 'fix'), /only with a task/);
+  assert.deepEqual(argsFor(claude, 'fix', 'Fix it'), ['--worktree', 'fix', 'Fix it']);
+  assert.deepEqual(argsFor(codex, 'fix'), ['--worktree']);
+  assert.deepEqual(argsFor(opencode, 'fix'), ['--worktree=fix']);
 });
 
 test('one that can is used, and the person says which where several can', () => {

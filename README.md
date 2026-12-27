@@ -148,12 +148,16 @@ branch and run:
 flask worktree fix-login                  # with your agent's own worktrees; --agent says which
 ```
 
-It runs your agent's own `--worktree`, so the folder is where that agent puts it. Claude Code takes the name; Codex names
-its worktrees itself. OpenCode has the flag on `opencode run` only, which needs `--task "<what to do>"`. An agent that lists
-no `--worktree` in its help is not supported yet.
+It opens a session in a new worktree made by your agent's own `--worktree`, so the folder is where that agent puts it.
+`--task "<what to do>"` starts it on a task.
 
-A worktree is a fresh checkout: install the project's dependencies there first. To have Claude Code copy files Git
-ignores, such as `.env`, list them in `.worktreeinclude`.
+| Agent       | Name                  |                                                                              |
+| ----------- | --------------------- | ---------------------------------------------------------------------------- |
+| Claude Code | yours, or it picks one |                                                                              |
+| Codex       | always its own        |                                                                              |
+| OpenCode    | yours, or it picks one | the worktree is made with one short `opencode run`, which uses your model once |
+
+A worktree is a fresh checkout: install the project's dependencies there first.
 
 ### Which model each phase runs on
 

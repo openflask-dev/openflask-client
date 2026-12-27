@@ -47,7 +47,7 @@ const USAGE = `usage:
                                     connect your coding agents (opencode, claude, codex, cursor)
   flask init                        turn OpenFlask on in the clone you are in: from then on Claude Code does
                                     every change there as a run on this machine, without being asked
-  flask worktree [name] [--agent claude|codex|cursor|opencode] [--task "<what to do>"]
+  flask worktree [name] [--agent claude|codex|opencode] [--task "<what to do>"]
                                     a session in a new worktree, made by your agent's own feature
   flask init --list | --remove      the projects set up, or take this one out
   flask uninstall                   take OpenFlask's hooks out of Claude Code
