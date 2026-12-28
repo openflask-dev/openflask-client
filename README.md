@@ -132,6 +132,10 @@ trust them, with `/hooks`, and again after they change. They start OpenFlask for
 proposal and to protected files, and tell your reply from the agent's. There is no status line, and until the hooks are
 trusted nothing enforces any of this.
 
+**In OpenCode** (new, less proven): `flask init` also adds a plugin, `~/.config/opencode/plugins/openflask.js`. It gives
+the session the rules, blocks edits the same way, and tells your reply from the agent's. It cannot show you anything
+itself, so the agent passes the overviews on, and there is no status line.
+
 **What `flask init` writes, none of it committed:**
 
 - **For you, once:** the hooks and the right to run `flask`, in `~/.claude/settings.json`. They do nothing in a project

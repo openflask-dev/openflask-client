@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { remoteRepo } from './checkout';
+import { pluginFile } from './opencode';
 import { configPath } from './config';
 import { heardBefore, personSaid, withPerson, type Host } from './together';
 import { CONTEXT_DIR, git, glob, readRun, repositoryOf, tryGit, type LocalRun } from './run';
@@ -113,7 +114,7 @@ function beforeEdit(top: string, input: HookInput, repo: Repository, standards: 
   // Codex cannot ask the person, so there it is refused.
   return guarded
     ? decide(
-        host === 'claude' ? 'ask' : 'deny',
+        host === 'codex' ? 'deny' : 'ask',
         `${file} is a protected file of this project: only the person may decide to change it.`,
       )
     : null;
@@ -137,17 +138,23 @@ export function isOn(top: string): boolean {
   const said = tryGit(top, 'config', '--bool', 'flask.auto');
   return said ? said === 'true' : isListed(top);
 }
-// The agent a command is run by. Codex is looked for first: it may itself have been started from Claude Code.
+// The agent a command is run by. Claude Code is looked for last: the others may have been started from it.
 export const hostOf = (env: NodeJS.ProcessEnv): Host | null =>
-  env.CODEX_THREAD_ID ? 'codex' : env.CLAUDECODE ? 'claude' : null;
+  env.CODEX_THREAD_ID ? 'codex' : env.OPENCODE ? 'opencode' : env.CLAUDECODE ? 'claude' : null;
 
-// Whether that agent's hooks are at work here: they show the person the overviews and tell of their messages. Without
-// them nothing may wait on either.
-export function byHooks(top: string, env: NodeJS.ProcessEnv): boolean {
+// Whether that agent tells of the person's messages here, so their answer can be told from its own. Without that,
+// nothing may wait on it: Codex's hooks do nothing until trusted.
+export function hearsHere(top: string, env: NodeJS.ProcessEnv): boolean {
   const host = hostOf(env);
   if (!host || !isOn(top)) return false;
-  return host === 'claude' ? hearsPerson(top) : hooked(codexFile(env), 'UserPromptSubmit') && heardBefore(top, host);
+  if (host === 'claude') return hearsPerson(top);
+  const installed = host === 'codex' ? hooked(codexFile(env), 'UserPromptSubmit') : existsSync(pluginFile(env));
+  return installed && heardBefore(top, host);
 }
+
+// Whether its hooks show the person the overviews too. OpenCode's plugin cannot: there the agent passes them on.
+export const showsPerson = (top: string, env: NodeJS.ProcessEnv): boolean =>
+  hostOf(env) !== 'opencode' && hearsHere(top, env);
 
 export const turn = (top: string, on: boolean): void => void git(top, 'config', 'flask.auto', String(on));
 

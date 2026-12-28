@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
-  byHooks,
+  hearsHere,
+  showsPerson,
   hasHooks,
   installCodex,
   removeCodex,
@@ -21,6 +22,7 @@ import {
   waitForSubagents,
   type HookInput,
 } from '../src/auto';
+import { installOpencode } from '../src/opencode';
 import { news, status } from '../src/overview';
 import { heardFrom, question } from '../src/together';
 import { done, next, readRun, startRun, type LocalRun } from '../src/run';
@@ -356,8 +358,8 @@ test('the hooks count only inside Claude Code, so another agent is not left wait
   const c = clone();
   installUser('/client/dist/flask.js');
   turn(c.top, true);
-  assert.equal(byHooks(c.top, { CLAUDECODE: '1' }), true);
-  assert.equal(byHooks(c.top, {}), false);
+  assert.equal(showsPerson(c.top, { CLAUDECODE: '1' }), true);
+  assert.equal(showsPerson(c.top, {}), false);
   removeUser();
 });
 
@@ -367,9 +369,9 @@ test('Codex is held to its hooks only once they have run, and its patches are ch
   installCodex('/client/dist/flask.js');
   turn(c.top, true);
   const inCodex = { CODEX_HOME: process.env.CODEX_HOME, CODEX_THREAD_ID: 't', CLAUDECODE: '1' };
-  assert.equal(byHooks(c.top, inCodex), false);
+  assert.equal(showsPerson(c.top, inCodex), false);
   onHook('prompt', c.top, {}, standards, 'codex');
-  assert.equal(byHooks(c.top, inCodex), true);
+  assert.equal(showsPerson(c.top, inCodex), true);
 
   const patch = (file: string) => ({
     tool_input: { command: `*** Begin Patch\n*** Update File: src.js\n*** Update File: ${file}\n*** End Patch` },
@@ -381,8 +383,62 @@ test('Codex is held to its hooks only once they have run, and its patches are ch
   assert.equal(said('other.js'), undefined);
   assert.equal(said('accept/a.js'), 'deny');
   removeCodex();
-  assert.equal(byHooks(c.top, inCodex), false);
+  assert.equal(showsPerson(c.top, inCodex), false);
+
+  // OpenCode's plugin tells of the person's message, and cannot show them anything.
+  process.env.XDG_CONFIG_HOME = mkdtempSync(join(tmpdir(), 'xdg-'));
+  installOpencode('/client/dist/flask.js');
+  const inOpencode = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, OPENCODE: '1' };
+  onHook('prompt', c.top, {}, standards, 'opencode');
+  assert.deepEqual([hearsHere(c.top, inOpencode), showsPerson(c.top, inOpencode)], [true, false]);
+  delete process.env.XDG_CONFIG_HOME;
   delete process.env.CODEX_HOME;
+});
+
+test('the OpenCode plugin passes on what happens and blocks what the hook refuses', async () => {
+  const c = clone();
+  const dir = mkdtempSync(join(tmpdir(), 'opencode-'));
+  // Stands in for the client: it notes what it was asked, and refuses one file.
+  const fake = join(dir, 'flask.js');
+  writeFileSync(
+    fake,
+    `const fs = require('fs'); const [, , , name, from] = process.argv; const input = fs.readFileSync(0, 'utf8');
+fs.appendFileSync(${JSON.stringify(join(dir, 'asked'))}, name + ' ' + from + '\\n');
+if (name === 'session-start') console.log(JSON.stringify({ hookSpecificOutput: { additionalContext: 'THE RULES' } }));
+if (name === 'before-edit' && input.includes('locked')) console.log(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'no' } }));`,
+  );
+  process.env.XDG_CONFIG_HOME = dir;
+  const module = join(dir, 'plugin.mjs');
+  writeFileSync(module, readFileSync(installOpencode(fake), 'utf8'));
+  delete process.env.XDG_CONFIG_HOME;
+
+  const hooks: Record<string, (event: unknown) => Promise<void>> = {};
+  const on = (kind: string) => async (name: string, run: (event: unknown) => Promise<void>) => {
+    hooks[`${kind}.${name}`] = run;
+  };
+  const plugin = (await import(module)) as { default: { setup: (ctx: unknown) => Promise<void> } };
+  await plugin.default.setup({
+    location: { directory: c.top },
+    session: {
+      hook: on('session'),
+      get: async (a: { sessionID: string }) => (a.sessionID === 'sub' ? { parentID: 'main' } : {}),
+    },
+    permission: { hook: on('permission') },
+  });
+  await hooks['session.prompt']({ sessionID: 'sub' });
+  await hooks['session.prompt']({ sessionID: 'main' });
+  const system: Array<{ text: string }> = [];
+  await hooks['session.context']({ sessionID: 'main', system });
+  assert.equal(system[0].text, 'THE RULES');
+  const edit = { action: 'edit', resources: ['open.js', 'locked.js'], effect: 'allow', message: '' };
+  await hooks['permission.evaluate'](edit);
+  assert.deepEqual([edit.effect, edit.message], ['deny', 'no']);
+  assert.deepEqual(readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n'), [
+    'prompt opencode',
+    'session-start opencode',
+    'before-edit opencode',
+    'before-edit opencode',
+  ]);
 });
 
 test('a project set up is on in every clone of its repository, unless a clone says not', () => {

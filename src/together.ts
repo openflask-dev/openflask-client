@@ -64,7 +64,7 @@ export function question(top: string, state: Together, stepDir: string): string 
 
 // Written by the hook that runs when the person sends a message, so that the agent cannot answer in their place.
 // The agent whose hooks are speaking; one file each, so that one's hooks say nothing about another's.
-export type Host = 'claude' | 'codex';
+export type Host = 'claude' | 'codex' | 'opencode';
 const saidFile = (top: string, host: Host): string =>
   resolve(top, git(top, 'rev-parse', '--git-path', host === 'claude' ? 'flask-said' : `flask-said-${host}`));
 export const personSaid = (top: string, host: Host = 'claude'): void =>

@@ -18,7 +18,7 @@ import { flush, queue } from './outbox';
 import { pull } from './handover';
 import { publish } from './publish';
 import { headline, news, roundOf, route } from './overview';
-import { byHooks, hostOf, keepForPerson } from './auto';
+import { hearsHere, hostOf, keepForPerson, showsPerson } from './auto';
 import { worktree } from './worktree';
 import { heardFrom, question, withPerson } from './together';
 import { issueNamedIn, readIssue } from './issue';
@@ -205,7 +205,7 @@ function showStep(step: Step): LocalRun {
   run.shown = run.history.length;
   saveRunFile(top, run);
   if (process.stdout.isTTY) console.log(`\n${text}\n${step.kind === 'ended' ? '' : `\n${then(step)}\n`}`);
-  else if (step.kind !== 'ended' && byHooks(top, process.env)) {
+  else if (step.kind !== 'ended' && showsPerson(top, process.env)) {
     // An agent at work leaves out what it is asked to say between two commands, so the hook shows this (auto.ts).
     keepForPerson(top, text);
     console.log(`(The person has been shown the overview.)\nNext: ${then(step)}`);
@@ -256,7 +256,7 @@ async function togetherCommand(command: string, args: string[], api: RestApi): P
     return true;
   }
   // Without the hooks there is nothing to tell their message by.
-  if (byHooks(top, process.env)) heardFrom(top, state, hostOf(process.env)!);
+  if (hearsHere(top, process.env)) heardFrom(top, state, hostOf(process.env)!);
   const { rest, flags } = options(args, ['commit']);
   delete state.asked;
   if (command === 'revise') {
