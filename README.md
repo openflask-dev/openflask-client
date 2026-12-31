@@ -12,10 +12,10 @@
   <a href="https://docs.openflask.dev/cli/overview">Commands</a> |
   <a href="https://docs.openflask.dev/client/prompting">Prompting</a> |
   <a href="https://docs.openflask.dev">Docs</a> |
-  <a href="https://github.com/embleo/openflask">OpenFlask</a>
+  <a href="https://github.com/openflask-dev/openflask">OpenFlask</a>
 </p>
 
-[OpenFlask](https://github.com/embleo/openflask) runs coding agents on your team's repositories and returns pull requests. This is
+[OpenFlask](https://github.com/openflask-dev/openflask) runs coding agents on your team's repositories and returns pull requests. This is
 its client: the `flask` command, and an MCP server for Claude Code, Codex, OpenCode and Cursor.
 
 |  |  |
@@ -34,7 +34,7 @@ its client: the `flask` command, and an MCP server for Claude Code, Codex, OpenC
 
 Give your coding agent this sentence, with your address:
 
-> Set up OpenFlask from https://github.com/embleo/openflask-client for https://openflask.example.com
+> Set up OpenFlask from https://github.com/openflask-dev/openflask-client for https://openflask.example.com
 
 You only sign in, in the browser that it opens.
 
@@ -42,7 +42,7 @@ You only sign in, in the browser that it opens.
 
 ```bash
 # Get the client, into a folder you will keep, and make `flask` a command
-git clone https://github.com/embleo/openflask-client.git
+git clone https://github.com/openflask-dev/openflask-client.git
 cd openflask-client
 npm install
 npm link
