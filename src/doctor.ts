@@ -47,7 +47,7 @@ function commandCheck(env: NodeJS.ProcessEnv): Check {
 
 async function serverChecks(env: NodeJS.ProcessEnv): Promise<Check[]> {
   const config = loadConfig(env);
-  const login = 'run "flask login <your company\'s OpenFlask address>" and sign in in the browser it opens';
+  const login = 'run "flask setup <your company\'s OpenFlask address>" and sign in in the browser it opens';
   if (!config.url) {
     return [{ id: 'login', ok: false, detail: `not logged in (nothing in ${configPath(env)})`, fix: login }];
   }
@@ -156,7 +156,7 @@ export function setup(
       // Subagents for the steps of a local run that need a fresh context, from the standards kept here.
       const subs = options.standards ? installSubagents(a.id, options.standards, env) : null;
       const agents = !options.standards
-        ? ', no OpenFlask subagents yet (run "flask standards refresh", then setup again)'
+        ? ', no OpenFlask subagents yet (they need the pipelines: run "flask standards refresh")'
         : subs
           ? `, OpenFlask subagents ${subs.written ? `written (${subs.written})` : 'up to date'}${subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : ''}`
           : ', no subagents in this agent (fresh steps run in the main conversation)';
@@ -168,5 +168,15 @@ export function setup(
     } catch (e) {
       return { agent: a.name, ok: false, detail: (e as Error).message };
     }
+  });
+}
+
+// After new standards: the subagents of the agents that are connected, a line for each.
+export function refreshSubagents(standards: Standards, env: NodeJS.ProcessEnv = process.env): string[] {
+  return AGENTS.filter((a) => a.installed(env) && a.connected(env)).flatMap((a) => {
+    const subs = installSubagents(a.id, standards, env);
+    if (!subs) return [];
+    const kept = subs.skipped.length ? `, left alone: ${subs.skipped.join(', ')}` : '';
+    return [`${a.name}: subagents ${subs.written ? `updated (${subs.written})` : 'up to date'}${kept}`];
   });
 }

@@ -8,8 +8,8 @@ import { Writable } from 'node:stream';
 import { RestApi } from './api';
 import { checkoutHere, type CheckoutInfo } from './checkout';
 import { waitForJob } from './wait';
-import { loadConfig, removeConfig, saveConfig } from './config';
-import { describe, doctor, setup } from './doctor';
+import { loadConfig, removeConfig, saveConfig, type ClientConfig } from './config';
+import { describe, doctor, refreshSubagents, setup } from './doctor';
 import { giveToFlask } from './finish';
 import { atToIso } from './when';
 import { watchJob } from './watch';
@@ -40,11 +40,11 @@ import { registerTools } from './tools';
 import { projectCommand } from './project';
 
 const USAGE = `usage:
-  flask login [url]                 sign in through your browser
+  flask setup [url] [agent...]      the first start on a computer: sign in, get the company's pipelines and connect your
+                                    coding agents (opencode, claude, codex, cursor)
+  flask login [url]                 only sign in, through your browser
   flask login <url> --token         use a token made in the dashboard instead (CI, no browser)
   flask logout | whoami
-  flask setup [agent...]
-                                    connect your coding agents (opencode, claude, codex, cursor)
   flask init                        turn OpenFlask on in the clone you are in: from then on Claude Code does
                                     every change there as a run on this machine, without being asked
   flask worktree [name] [--agent claude|codex|opencode] [--task "<what to do>"]
@@ -277,6 +277,78 @@ async function togetherCommand(command: string, args: string[], api: RestApi): P
   return true;
 }
 
+async function signIn(url: string, withToken: boolean, config: ClientConfig): Promise<void> {
+  if (!url) throw new Error("say where your company's OpenFlask is: flask login https://openflask.example.com");
+  let token: string | undefined;
+  let lasts = '';
+  if (withToken) {
+    token = await readToken();
+    if (!token) throw new Error('no token given');
+  } else if ((await signInOffered(url)) === 'browser') {
+    const login = await browserLogin(url, (address) => {
+      console.log(`Opening your browser to sign in. If it does not open, go to:\n  ${address}`);
+      openBrowser(address);
+    });
+    token = login.token;
+    lasts = `\nsigned in until ${login.idleDays} days pass without use, and ${login.maxDays} days at most`;
+  }
+  const me = (await new RestApi(url, token).me()) as { email?: string } | null;
+  const path = saveConfig({ url, token, reporting: config.reporting });
+  console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})${lasts}`);
+}
+
+// The first start on a computer: the sign-in, the company's pipelines, the coding agents, and what there is to work on. Later
+// it only connects an agent that is new here: `flask standards refresh` is what gets new pipelines.
+async function setUp(args: string[], before: ClientConfig): Promise<void> {
+  const address = args.find((a) => /^https?:\/\//.test(a));
+  const withToken = args.includes('--token');
+  const names = args.filter((a) => a !== address && !a.startsWith('--'));
+  if (address) {
+    const signedIn =
+      !withToken &&
+      before.url === address &&
+      (await new RestApi(before.url, before.token).me().then(
+        () => true,
+        () => false,
+      ));
+    if (!signedIn) await signIn(address, withToken, before);
+  }
+  const config = loadConfig();
+  if (!config.url) throw new Error("say where your company's OpenFlask is: flask setup https://openflask.example.com");
+  const api = new RestApi(config.url, config.token);
+
+  const kept = cachedStandards(config.url);
+  const standards =
+    kept?.standards ??
+    (await loadStandards(api, config.url, { waitMs: 60_000 }).then(
+      (got) => got.standards,
+      (e: Error) => {
+        console.log(`FAILED pipelines: ${e.message}`);
+        process.exitCode = 1;
+        return null;
+      },
+    ));
+  if (standards && !kept) console.log(`ok     pipelines: ${standards.pipelines.map((p) => p.id).join(', ')}`);
+
+  const results = setup(names, process.env, { standards });
+  if (!results.length) console.log('no coding agent found; name one: flask setup opencode|claude|codex|cursor');
+  for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
+  if (results.some((r) => !r.ok)) process.exitCode = 1;
+
+  if (kept) {
+    console.log(`
+OpenFlask was set up here before, so the pipelines are as they were. To get new ones: flask standards refresh`);
+    return;
+  }
+  const projects = (await api.projects()) as Array<{ id: string }>;
+  console.log(
+    projects.length
+      ? `ok     repositories: ${projects.map((p) => p.id).join(', ')}`
+      : 'none   repositories: ask for access to one on its host (GitHub), and check your account in the dashboard',
+  );
+  if (results.length) console.log('\nRestart your coding agent to see the OpenFlask tools.');
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   // Asking for help does nothing else, whatever command it is asked of.
@@ -298,28 +370,8 @@ async function main(): Promise<void> {
   }
 
   switch (command) {
-    case 'login': {
-      const withToken = args.includes('--token');
-      const url = args.find((a) => !a.startsWith('--')) ?? config.url;
-      if (!url) throw new Error("say where your company's OpenFlask is: flask login https://openflask.example.com");
-      let token: string | undefined;
-      let lasts = '';
-      if (withToken) {
-        token = await readToken();
-        if (!token) throw new Error('no token given');
-      } else if ((await signInOffered(url)) === 'browser') {
-        const login = await browserLogin(url, (address) => {
-          console.log(`Opening your browser to sign in. If it does not open, go to:\n  ${address}`);
-          openBrowser(address);
-        });
-        token = login.token;
-        lasts = `\nsigned in until ${login.idleDays} days pass without use, and ${login.maxDays} days at most`;
-      }
-      const me = (await new RestApi(url, token).me()) as { email?: string } | null;
-      const path = saveConfig({ url, token, reporting: config.reporting });
-      console.log(`logged in to ${url}${me?.email ? ` as ${me.email}` : ''} (saved in ${path})${lasts}`);
-      return;
-    }
+    case 'login':
+      return signIn(args.find((a) => !a.startsWith('--')) ?? config.url, args.includes('--token'), config);
     case 'standards': {
       const kept = args[0] === 'refresh' ? null : cachedStandards(config.url);
       const got = kept
@@ -332,7 +384,7 @@ async function main(): Promise<void> {
       for (const p of s.pipelines) console.log(`  ${p.id.padEnd(16)} ${p.name}${p.useWhen ? ` - ${p.useWhen}` : ''}`);
       console.log(`agents: ${s.agents.map((r) => r.id).join(', ')}
 repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
-      if (got.fresh) console.log('Run "flask setup" to bring the subagents in your agent up to date with the agents.');
+      if (got.fresh) for (const line of refreshSubagents(s)) console.log(line);
       return;
     }
     case 'reporting': {
@@ -451,18 +503,8 @@ repositories: ${s.repositories.map((r) => r.id).join(', ')}`);
       await onward(api, now);
       return;
     }
-    case 'setup': {
-      const results = setup(
-        args.filter((a) => a !== '--no-hooks'),
-        process.env,
-        { standards: cachedStandards(config.url)?.standards ?? null },
-      );
-      if (!results.length) console.log('no coding agent found; name one: flask setup opencode|claude|codex|cursor');
-      for (const r of results) console.log(`${r.ok ? 'ok    ' : 'FAILED'} ${r.agent}: ${r.detail}`);
-      if (results.length) console.log('\nRestart the agent to see the OpenFlask tools.');
-      if (results.some((r) => !r.ok)) process.exitCode = 1;
-      return;
-    }
+    case 'setup':
+      return setUp(args, config);
     case 'doctor': {
       const report = await doctor();
       print(args.includes('--json') ? report : describe(report));

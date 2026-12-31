@@ -47,21 +47,15 @@ cd openflask-client
 npm install
 npm link
 
-# Sign in, in your browser
-flask login https://openflask.example.com
-
-# Get your team's pipelines, and connect your coding agents
-flask standards refresh
-flask setup
-
-# Check it, and see what you can work on
-flask doctor
-flask projects
+# Sign in, get your team's pipelines and connect your coding agents
+flask setup https://openflask.example.com
 ```
 
-Then restart your coding agent. If something does not work, see the
-[install guide](https://docs.openflask.dev/client/install): it covers permission errors, signing in without a browser, updating
-and removing.
+Your browser opens for you to sign in, and at the end you see the repositories you can work on. Then restart your coding agent.
+You do this once. When your team changes its pipelines, get the new ones with `flask standards refresh`.
+
+If something does not work, run `flask doctor`, or see the [install guide](https://docs.openflask.dev/client/install). It covers
+permission errors, signing in without a browser, updating and removing.
 
 ## Use it
 
