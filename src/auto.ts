@@ -58,17 +58,16 @@ export function rules(repo: Repository, standards: Standards, run: LocalRun | nu
 
 // ---- the hooks ----
 
+// The path with every link followed. The last parts may not exist yet: then the nearest folder that does is followed.
+function realPath(path: string): string {
+  if (existsSync(path) || dirname(path) === path) return realpathSync(path);
+  return join(realPath(dirname(path)), basename(path));
+}
+
 const fileOf = (top: string, input: HookInput): string => {
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-  if (!path) return '';
-  const full = resolve(top, path);
-  // Through a link, a protected file would have another name. One that is new has only its folder to follow.
-  const real = existsSync(full)
-    ? realpathSync(full)
-    : existsSync(dirname(full))
-      ? join(realpathSync(dirname(full)), basename(full))
-      : full;
-  return relative(realpathSync(top), real);
+  // Through a link, a protected file would have another name.
+  return path ? relative(realPath(top), realPath(resolve(top, path))) : '';
 };
 
 // The files a change is to: the one named, or, for Codex, those its patch names.

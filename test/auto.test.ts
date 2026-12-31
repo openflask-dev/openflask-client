@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -313,6 +313,17 @@ test('in a run only its subagents edit, and no one a protected file', () => {
   assert.equal(edit('src.js', 'a1'), undefined);
   assert.equal(edit('accept/a.js', 'a1'), 'deny');
   assert.equal(edit('.flask-run/make/1/output.md'), undefined);
+});
+
+test('a protected file is known through a linked folder, also in a folder that is not there yet', () => {
+  const c = clone();
+  const link = join(mkdtempSync(join(tmpdir(), 'link-')), 'project');
+  symlinkSync(c.top, link);
+  const edit = (file: string) =>
+    c.hook('before-edit', { tool_input: { file_path: join(link, file) } })?.hookSpecificOutput.permissionDecision;
+  assert.equal(edit('accept/a.js'), 'ask');
+  assert.equal(edit('accept/new/deep/a.js'), 'ask');
+  assert.equal(edit('src/new/a.js'), undefined);
 });
 
 type Written = {
